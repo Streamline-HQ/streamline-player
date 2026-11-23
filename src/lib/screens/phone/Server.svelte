@@ -68,7 +68,17 @@ const phoneHandlers: Handlers = $derived({ ...h, go: open });
 		</div>
 	{:else}
 		<div class="top">
-			<div class="heading"><ScopeMenu here="admin" title={i18n.settings_server()} {host} /></div>
+			<div class="heading">
+				<button
+					type="button"
+					class="home-back"
+					aria-label={i18n.common_back()}
+					onclick={() => history.back()}
+				>
+					<Icon name="arrow-left" size={22} stroke={2.2} />
+				</button>
+				<div class="scope"><ScopeMenu here="admin" title={i18n.settings_server()} {host} /></div>
+			</div>
 			<div class="ext">
 				<Mark size={44} radius={12} ring={false} />
 				<span class="who">
@@ -160,12 +170,34 @@ const phoneHandlers: Handlers = $derived({ ...h, go: open });
 .top {
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
+	gap: 12px;
 }
 
 .heading {
 	display: flex;
-	padding: 0 4px;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 8px 4px 0 0;
+}
+
+.home-back {
+	flex: none;
+	width: 40px;
+	height: 40px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--fg);
+	cursor: pointer;
+}
+
+.scope {
+	display: flex;
+	min-width: 0;
+	margin-top: 2px;
 }
 
 .ext {

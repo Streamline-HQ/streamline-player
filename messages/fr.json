@@ -792,7 +792,6 @@
 	"settings_anime_desc": "Pour les anime, lire l’audio japonais avec des sous-titres complets en {language}, quels que soient la langue audio et les sous-titres choisis.",
 	"settings_app_language": "Langue de l’application",
 	"settings_app_language_desc": "Menus et boutons.",
-	"settings_app_language_desc_emails": "Les menus, les boutons et les e-mails que le serveur vous envoie.",
 	"settings_audio_language": "Langue audio",
 	"settings_audio_subs": "Audio et sous-titres",
 	"settings_auto_skip": "Passer les intros automatiquement",

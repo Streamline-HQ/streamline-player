@@ -668,10 +668,7 @@ onMount(() => {
 		</SettingsList>
 
 		<SettingsList id="language" title={TITLES.language()}>
-			<SettingsRow
-				label={i18n.settings_app_language()}
-				desc={i18n.settings_app_language_desc_emails()}
-			>
+			<SettingsRow label={i18n.settings_app_language()} desc={i18n.settings_app_language_desc()}>
 				{#snippet control()}
 					<ChoiceMenu
 						label={i18n.settings_app_language()}

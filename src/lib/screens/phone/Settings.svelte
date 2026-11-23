@@ -276,16 +276,9 @@ onMount(() => {
 {/snippet}
 
 <div class="page">
-	<div class="top">
-		<button
-			type="button"
-			class="back"
-			aria-label={i18n.common_back()}
-			onclick={() => history.back()}
-		>
-			<Icon name="chevron-left" size={22} stroke={2} />
-		</button>
-	</div>
+	<button type="button" class="back" aria-label={i18n.common_back()} onclick={() => history.back()}>
+		<Icon name="arrow-left" size={22} stroke={2.2} />
+	</button>
 	{#if admin}
 		<div class="heading"><ScopeMenu here="settings" title={i18n.settings_title()} {host} /></div>
 	{:else}
@@ -506,7 +499,7 @@ onMount(() => {
 				i18n.settings_app_language(),
 				"language",
 				["English", "Français"],
-				i18n.settings_app_language_desc_emails(),
+				i18n.settings_app_language_desc(),
 			)}
 			{@render fact(
 				i18n.settings_titles_synopses(),
@@ -647,41 +640,35 @@ onMount(() => {
 
 <style>
 .page {
+	position: relative;
 	box-sizing: border-box;
 	min-height: 100%;
-	padding: 0 0 24px;
+	padding: env(safe-area-inset-top) 0 24px;
 	background: var(--bg-deep);
 	color: var(--fg);
 }
 
-.top {
-	position: sticky;
-	top: 0;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding: calc(env(safe-area-inset-top) + 6px) 12px 0;
-	background: color-mix(in srgb, var(--bg-deep) 92%, transparent);
-	backdrop-filter: blur(16px);
-	-webkit-backdrop-filter: blur(16px);
-}
-
+/* On the title's line, scrolling away with it; the shell's status band covers the clock. */
 .back {
-	width: 44px;
-	height: 44px;
+	position: absolute;
+	left: 16px;
+	top: calc(env(safe-area-inset-top) + 10px);
+	z-index: 1;
+	width: 40px;
+	height: 40px;
 	display: grid;
 	place-items: center;
+	padding: 0;
 	border: 0;
 	border-radius: 50%;
 	background: transparent;
-	color: var(--accent-text);
+	color: var(--fg);
 	cursor: pointer;
 }
 
 h1 {
 	margin: 0;
-	padding: 0 20px 14px;
+	padding: 12px 20px 14px 68px;
 	font-size: 30px;
 	font-weight: 700;
 	letter-spacing: -0.025em;
@@ -689,7 +676,7 @@ h1 {
 
 .heading {
 	display: flex;
-	padding: 0 20px 14px;
+	padding: 12px 20px 14px 68px;
 }
 
 .profile {

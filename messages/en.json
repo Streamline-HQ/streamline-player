@@ -792,7 +792,6 @@
 	"settings_anime_desc": "For anime, play the Japanese audio with full {language} subtitles, whatever Audio language and Subtitles say.",
 	"settings_app_language": "App language",
 	"settings_app_language_desc": "Menus and buttons.",
-	"settings_app_language_desc_emails": "Menus, buttons, and the emails the server sends you.",
 	"settings_audio_language": "Audio language",
 	"settings_audio_subs": "Audio & subtitles",
 	"settings_auto_skip": "Skip intros automatically",
