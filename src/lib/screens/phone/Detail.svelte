@@ -51,6 +51,7 @@ import Icon from "#lib/ui/Icon.svelte";
 import { goto } from "#lib/ui/nav.ts";
 import NotFound from "#lib/ui/NotFound.svelte";
 import WatchGlyph from "#lib/ui/WatchGlyph.svelte";
+import MoreText from "#lib/ui/MoreText.svelte";
 import WatchMarks from "#lib/ui/WatchMarks.svelte";
 import { watchInfo } from "#lib/core/watch-info.ts";
 import {
@@ -453,9 +454,6 @@ const facts = $derived.by(() => {
 });
 
 const canScan = $derived(isAdmin());
-const tiles = $derived(
-	(!series && resuming ? 1 : 0) + (resuming ? 1 : 0) + 1 + (movieDl ? 1 : 0) + (canScan ? 1 : 0),
-);
 const showTech = $derived(techOpen ?? prefs.techDetails);
 
 function setSeason(n: number) {
@@ -499,26 +497,53 @@ function setSeason(n: number) {
 			<button type="button" class="cta" disabled={!primary} onclick={play}>
 				<Icon name="play" filled size={18} />{primaryText}
 			</button>
-			<div class="acts" style:--n={tiles}>
+			<div class="acts">
 				{#if !series && resuming}
 					<button type="button" class="tile" onclick={() => goto(playUrl("movies", id))}>
-						<Icon name="skip-back" size={19} stroke={1.75} />{i18n.detail_phone_from_start()}
+						<Icon name="skip-back" size={19} stroke={1.75} />
+						<span class="lbl">{i18n.detail_phone_from_start()}</span>
 					</button>
 				{/if}
 				{#if resuming}
 					<button type="button" class="tile" onclick={resetProgress}>
-						<Icon name="rotate-ccw" size={19} stroke={1.75} />{i18n.detail_phone_reset()}
+						<Icon name="rotate-ccw" size={19} stroke={1.75} />
+						<span class="lbl">{i18n.detail_phone_reset()}</span>
 					</button>
 				{/if}
 				<button
 					type="button"
 					class="tile"
 					style:color={watched ? "var(--status-available)" : "var(--fg)"}
+					aria-label={watched ? i18n.detail_mark_as_unwatched() : i18n.detail_mark_as_watched()}
+					aria-pressed={watched}
 					onclick={toggleWatched}
 				>
 					<WatchGlyph on={watched} size={19} stroke={2} />
-					{watched ? i18n.detail_watched() : i18n.detail_mark_watched()}
+					<span class="lbl">{i18n.detail_watched()}</span>
 				</button>
+				{#if canScan}
+					<button
+						type="button"
+						class="tile"
+						onclick={() =>
+							scanTitle(kind, id, i18n.detail_toast_scanning_title({ title: t?.title ?? "" }), eps)}
+					>
+						<Icon name="refresh-cw" size={19} stroke={1.75} />
+						<span class="lbl">{i18n.detail_scan_short()}</span>
+					</button>
+				{/if}
+				{#if seriesDl}
+					<button
+						type="button"
+						class="tile series-dl"
+						aria-label={seriesDl.state.label}
+						style:color={dlColor(seriesDl.state.tone)}
+						onclick={clickSeriesDl}
+					>
+						{@render dlGlyph(seriesDl.state, 19, 13)}
+						<span class="lbl">{i18n.detail_phone_download()}</span>
+					</button>
+				{/if}
 				{#if movieDl && t}
 					{@const title = t}
 					<button
@@ -536,32 +561,11 @@ function setSeason(n: number) {
 								title.genres,
 							)}
 					>
-						{@render dlGlyph(movieDl.look, 19, 13)}{movieDl.look.short}
-					</button>
-				{/if}
-				{#if canScan}
-					<button
-						type="button"
-						class="tile"
-						onclick={() =>
-							scanTitle(kind, id, i18n.detail_toast_scanning_title({ title: t?.title ?? "" }), eps)}
-					>
-						<Icon name="refresh-cw" size={19} stroke={1.75} />{i18n.detail_scan_short()}
-					</button>
-				{/if}
-				{#if seriesDl}
-					<button
-						type="button"
-						class="glass"
-						aria-label={seriesDl.state.label}
-						style:color={dlColor(seriesDl.state.tone)}
-						onclick={clickSeriesDl}
-					>
-						{@render dlGlyph(seriesDl.state, 19, 16, 22)}
+						{@render dlGlyph(movieDl.look, 19, 13)}<span class="lbl">{movieDl.look.short}</span>
 					</button>
 				{/if}
 			</div>
-			<p class="overview">{t.overview}</p>
+			<MoreText text={t.overview} lines={4} variant="phone" />
 			{#if decided || facts.length}
 				<div class="card">
 					<button
@@ -634,20 +638,18 @@ function setSeason(n: number) {
 						>
 							<span class="still">
 								<Art src={artwork("series", id, "backdrop")} position={e.pos} />
-								{#if e.state === "unwatched"}
-									<span class="slp-unread slp-mk--thumb" aria-hidden="true"></span>
-								{/if}
 								{#if e.isNew}
-									<span class="new" class:after-unread={e.state === "unwatched"}
-										>{i18n.home_new()}</span
-									>
+									<span class="new">{i18n.home_new()}</span>
 								{/if}
 								{#if e.state === "progress"}
 									<span class="bar"><span style:width="{e.pct}%"></span></span>
 								{/if}
 							</span>
 							<span class="ep-text">
-								<span class="ep-title">{e.num} · {e.title}</span>
+								<span class="ep-title" class:slp-dot={e.state === "unwatched"}
+									>{e.num}
+									· {e.title}</span
+								>
 								<span class="ep-rt">{e.runtime}</span>
 							</span>
 						</button>
@@ -701,14 +703,18 @@ function setSeason(n: number) {
 				<h2>{i18n.detail_more_like_this()}</h2>
 				<div class="similar">
 					{#each similar as it (`${it.kind}:${it.id}`)}
+						{@const info = watchInfo(it, it.kind, lib.watch)}
 						<button
 							type="button"
-							class="poster slp-mk--phone"
+							class="sim slp-mk--phone"
 							aria-label={it.title}
 							onclick={() => goto(`/detail/${it.kind}/${it.id}`)}
 						>
-							<Art src={artwork(it.kind, it.id, "poster")} kind="poster" />
-							<WatchMarks info={watchInfo(it, it.kind, lib.watch)} />
+							<span class="poster">
+								<Art src={artwork(it.kind, it.id, "poster")} kind="poster" />
+								<WatchMarks {info} />
+							</span>
+							<span class="sim-title" class:slp-dot={info.unread}>{it.title}</span>
 						</button>
 					{/each}
 				</div>
@@ -840,8 +846,21 @@ h1 {
 
 .acts {
 	display: grid;
-	grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	gap: 8px;
+}
+
+/* One line of short words */
+.lbl {
+	max-width: 100%;
+	padding: 0 4px;
+	box-sizing: border-box;
+	font-size: 11px;
+	line-height: 1.2;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .tile {
@@ -861,20 +880,6 @@ h1 {
 	font-weight: 500;
 	cursor: pointer;
 	transition: color 260ms var(--ease);
-}
-
-.glass {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 46px;
-	padding: 0;
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	border-radius: var(--radius-md);
-	background: var(--player-chip);
-	backdrop-filter: blur(12px);
-	-webkit-backdrop-filter: blur(12px);
-	cursor: pointer;
 }
 
 .ring {
@@ -897,16 +902,8 @@ h1 {
 	background: var(--bg-base);
 }
 
-.glass .hole {
+.series-dl .hole {
 	background: #1a1a24;
-}
-
-.overview {
-	margin: 2px 0 0;
-	font-size: 14.5px;
-	line-height: 1.55;
-	color: var(--fg-muted);
-	text-wrap: pretty;
 }
 
 .card {
@@ -1094,10 +1091,6 @@ h1 {
 	color: var(--accent-text);
 }
 
-.new.after-unread {
-	left: 15px;
-}
-
 .bar {
 	position: absolute;
 	left: 0;
@@ -1248,17 +1241,36 @@ h2 {
 	scrollbar-width: none;
 }
 
-.poster {
-	position: relative;
+.sim {
 	flex: none;
 	width: 112px;
-	aspect-ratio: 2 / 3;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
 	padding: 0;
 	border: 0;
+	background: transparent;
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+}
+
+.poster {
+	position: relative;
+	display: block;
+	aspect-ratio: 2 / 3;
 	border-radius: 9px;
 	overflow: hidden;
 	background: var(--bg-card);
 	box-shadow: 0 0 0 1px var(--border);
-	cursor: pointer;
+}
+
+.sim-title {
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 </style>

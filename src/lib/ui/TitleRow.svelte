@@ -99,16 +99,17 @@ const line = $derived(
 				onerror={orFull(() => (broken = true))}
 			>
 		{/if}
-		{#if info.unread}
-			<span class="slp-unread" aria-hidden="true"></span>
-		{/if}
 	</span>
 	<span class="main">
-		<span class="title">{title}</span>
+		<span class="title" class:slp-dot={info.unread}>{title}</span>
 		<span class="state {line.tone}">
 			<Icon name={line.icon} size={12} stroke={2.2} />{line.text}
 			{#if info.left > 0}
-				<span class="slp-count slp-count--inline" role="img" aria-label={leftLabel}
+				<span
+					class="slp-count slp-count--inline"
+					role="img"
+					aria-label={leftLabel}
+					data-word={i18n.card_left_word()}
 					>{info.left}</span
 				>
 			{/if}

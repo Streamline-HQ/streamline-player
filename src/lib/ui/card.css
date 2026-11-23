@@ -4,15 +4,23 @@
 .slp-mk--tv{--mk:1.67}
 .slp-mk--thumb{--mk:.55}
 
-/* "Not started" bookmark hanging from the top edge. The drop shadow sits on the outer box: a filter on the clipped box itself is clipped away. */
-.slp-unread{position:absolute;left:calc(11px * var(--mk,1));top:0;z-index:2;width:calc(13px * var(--mk,1));height:calc(20px * var(--mk,1));pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
-.slp-unread::before{content:"";position:absolute;inset:0;clip-path:polygon(0 0,100% 0,100% 100%,50% 76%,0 100%);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 80%,#fff),var(--accent))}
+/* "Not started": a breathing accent dot. Where a title sits next to the art, the title carries it (.slp-dot);
+   art with no title beside it (the TV rails) keeps it on the art, in a small frosted circle (.slp-unread).
+   The title's dot is sized in em, so it follows that title's font size. */
+@keyframes slp-dot-breathe{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 45%,transparent),0 0 .6em color-mix(in srgb,var(--accent) 80%,transparent)}50%{opacity:.6;transform:scale(.8);box-shadow:0 0 0 .3em color-mix(in srgb,var(--accent) 0%,transparent),0 0 .15em color-mix(in srgb,var(--accent) 30%,transparent)}}
+.slp-unread{position:absolute;left:calc(8px * var(--mk,1));top:calc(8px * var(--mk,1));z-index:2;width:calc(20px * var(--mk,1));height:calc(20px * var(--mk,1));border-radius:50%;pointer-events:none;background:rgba(10,10,14,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.4)}
+.slp-unread::before{content:"";position:absolute;inset:calc(6px * var(--mk,1));border-radius:50%;background:var(--accent);font-size:calc(12px * var(--mk,1));animation:slp-dot-breathe 2.6s cubic-bezier(.45,0,.55,1) infinite}
+.slp-dot::before{content:"";display:inline-block;width:.5em;height:.5em;margin-right:.55em;border-radius:50%;background:var(--accent);vertical-align:.1em;animation:slp-dot-breathe 2.6s cubic-bezier(.45,0,.55,1) infinite}
+@media (prefers-reduced-motion:reduce){.slp-unread::before,.slp-dot::before{animation:none}}
 
-/* Unwatched-episode count */
-.slp-count{position:absolute;right:calc(8px * var(--mk,1));top:calc(8px * var(--mk,1));z-index:2;min-width:1.9em;box-sizing:border-box;padding:calc(2px * var(--mk,1)) calc(7px * var(--mk,1));border-radius:calc(6px * var(--mk,1));background:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.35);text-align:center;font:700 calc(11px * var(--mk,1))/1.3 var(--font-mono);color:var(--bg-deep);pointer-events:none}
-.slp-count--inline{position:static;display:inline-grid;place-items:center;min-width:18px;height:16px;padding:0 5px;border-radius:8px;box-shadow:none;font:700 11px/1 var(--font-mono);vertical-align:1px}
+/* Unwatched-episode count: a frosted pill, the number in accent and the word ("left") from data-word. */
+.slp-count{position:absolute;right:calc(8px * var(--mk,1));top:calc(8px * var(--mk,1));z-index:2;display:flex;align-items:center;gap:.35em;box-sizing:border-box;padding:calc(3px * var(--mk,1)) calc(8px * var(--mk,1));border-radius:999px;background:rgba(10,10,14,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 2px 8px rgba(0,0,0,.4);white-space:nowrap;font:700 calc(11px * var(--mk,1))/1.3 var(--font-sans);color:var(--accent-text);pointer-events:none}
+.slp-count::after{content:attr(data-word);font-weight:500;color:rgba(255,255,255,.85)}
+/* The same pill inline in a list row, on the row's own background */
+.slp-count--inline{position:static;display:inline-flex;height:18px;padding:0 7px;background:var(--surface-2);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:inset 0 0 0 1px var(--border);font:700 11px/1 var(--font-sans);vertical-align:1px}
+.slp-count--inline::after{color:var(--fg-muted)}
 
-/* "New" badge; the template sets left (it moves right of the bookmark) */
+/* "New" badge; the template sets left: the corner, or right of the frosted dot where that stays on the art */
 .slp-new{position:absolute;top:calc(8px * var(--mk,1));z-index:2;padding:calc(2px * var(--mk,1)) calc(7px * var(--mk,1));border-radius:calc(6px * var(--mk,1));background:color-mix(in srgb,var(--bg-deep) 80%,transparent);font:500 calc(10px * var(--mk,1)) var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent-text);pointer-events:none}
 
 /* Resume progress over the art: a scrim, then the track; the fill width comes from the template */

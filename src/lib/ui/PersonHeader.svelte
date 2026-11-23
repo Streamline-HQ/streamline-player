@@ -1,5 +1,9 @@
 <script lang="ts">
+import type { PersonLink } from "#lib/core/person.ts";
+import { m as i18n } from "#lib/paraglide/messages.js";
 import { hideBroken } from "#lib/ui/img.ts";
+import MoreText from "#lib/ui/MoreText.svelte";
+import PersonLinks from "#lib/ui/PersonLinks.svelte";
 
 export type Known = {
 	title: string;
@@ -17,6 +21,10 @@ let {
 	initials,
 	bg,
 	fg,
+	facts,
+	links,
+	onlink,
+	biography,
 	known,
 	knownTitle,
 	onServer,
@@ -29,6 +37,11 @@ let {
 	initials: string;
 	bg: string;
 	fg: string;
+	facts: { k: string; v: string }[];
+	links: PersonLink[];
+	onlink: (href: string) => void;
+	/** Empty until the server has it. */
+	biography: string;
 	known: Known[];
 	knownTitle: string;
 	onServer: string;
@@ -45,7 +58,27 @@ let {
 			<div class="eyebrow">{department}</div>
 			<h1>{name}</h1>
 			<div class="sum">{summary}</div>
+			{#if facts.length}
+				<dl class="facts">
+					{#each facts as f (f.k)}
+						<div>
+							<dt>{f.k}</dt>
+							<dd>{f.v}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/if}
+			<div class="links"><PersonLinks {links} onopen={onlink} /></div>
 		</div>
+	</div>
+	<div class="bio">
+		<h2>{i18n.person_biography()}</h2>
+		<MoreText
+			text={biography || i18n.person_no_biography()}
+			lines={4}
+			variant="bio"
+			color={biography ? undefined : "var(--fg-subtle)"}
+		/>
 	</div>
 	{#if known.length}
 		<div>
@@ -141,6 +174,38 @@ h1 {
 .sum {
 	font: 400 12.5px var(--font-mono);
 	color: var(--fg-muted);
+}
+
+.facts {
+	margin: 16px 0 0;
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 28px;
+	row-gap: 8px;
+}
+
+.facts div {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+dt {
+	font: 500 10.5px var(--font-mono);
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--fg-faint);
+}
+
+dd {
+	margin: 0;
+	font-size: 13.5px;
+	line-height: 1.4;
+	color: var(--fg);
+}
+
+.links {
+	margin-top: 16px;
 }
 
 h2 {
@@ -245,5 +310,16 @@ button.known-item {
 	height: 6px;
 	border-radius: 50%;
 	background: currentColor;
+}
+.bio {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	max-width: 760px;
+}
+
+.bio h2 {
+	margin: 0;
 }
 </style>

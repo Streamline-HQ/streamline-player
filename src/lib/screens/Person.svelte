@@ -1,6 +1,7 @@
 <script lang="ts">
 import { monogram, seasonSpan } from "#lib/core/format.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
+import { personFacts, personLinks } from "#lib/core/person.ts";
 import type { Credit, Person } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import Icon from "#lib/ui/Icon.svelte";
@@ -14,6 +15,7 @@ import {
 	headshot,
 	home,
 	library,
+	openExternal,
 	person as fetchPerson,
 	title,
 	watchState,
@@ -186,6 +188,10 @@ const subOf = (c: Credit) =>
 					initials={mono.initials}
 					bg={mono.bg}
 					fg={mono.fg}
+					facts={personFacts(p)}
+					links={personLinks(p)}
+					onlink={(href) => void openExternal(href)}
+					biography={p.biography}
 					{known}
 					knownTitle={i18n.person_known_for()}
 					onServer={i18n.person_on_server()}

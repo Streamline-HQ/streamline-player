@@ -518,7 +518,7 @@ $effect(() => {
 
 .hero {
 	position: relative;
-	height: 560px;
+	height: 496px;
 	overflow: hidden;
 	touch-action: pan-y;
 	color: var(--player-ink);

@@ -1,6 +1,7 @@
 <script lang="ts">
 import "#lib/ui/card.css";
 import type { WatchInfo } from "#lib/core/watch-info.ts";
+import { m as i18n } from "#lib/paraglide/messages.js";
 import { orPoster } from "#lib/ui/img.ts";
 
 let {
@@ -53,11 +54,10 @@ let {
 				onerror={orPoster(poster, undefined, posterSmall)}
 			>
 			<span class="slp-bd__shade" aria-hidden="true"></span>
-			{#if info?.unread}
-				<span class="slp-unread" aria-hidden="true"></span>
-			{/if}
 			{#if info && info.left > 0}
-				<span class="slp-count" role="img" aria-label={leftLabel}>{info.left}</span>
+				<span class="slp-count" role="img" aria-label={leftLabel} data-word={i18n.card_left_word()}
+					>{info.left}</span
+				>
 			{/if}
 			{#if info?.inProgress}
 				<span class="slp-prog"
@@ -68,7 +68,7 @@ let {
 				{#if eyebrow}
 					<span class="slp-bd__eyebrow">{eyebrow}</span>
 				{/if}
-				<span class="slp-bd__title">{title}</span>
+				<span class="slp-bd__title" class:slp-dot={info?.unread}>{title}</span>
 				{#if sub}
 					<span class="slp-bd__sub">{sub}</span>
 				{/if}

@@ -1,7 +1,7 @@
 <script module lang="ts">
 import type { Kind, Title } from "#lib/core/types.ts";
 import { continueWatching, playUrl } from "#lib/core/browse.ts";
-import { badges, left, meta, stillPos } from "#lib/core/format.ts";
+import { badges, left, meta, runtime, stillPos } from "#lib/core/format.ts";
 import { artwork, home, library, title as fetchTitle, watchState } from "#platform";
 import { orPoster } from "#lib/ui/img.ts";
 
@@ -13,6 +13,9 @@ type Item = {
 	img?: string;
 	pos?: string;
 	code?: string;
+	/** Under the title: the episode's name, or a film's runtime and quality. */
+	sub?: string;
+	aria?: string;
 	pct?: number;
 	left?: string;
 	href: string;
@@ -29,6 +32,7 @@ import { watchInfo } from "#lib/core/watch-info.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { goto, staticUrl } from "#lib/ui/nav.ts";
 import PosterCard from "#lib/ui/PosterCard.svelte";
+import { Play } from "@lucide/svelte";
 import LoadFailed from "#lib/tv/LoadFailed.svelte";
 import TvScreen from "#lib/tv/TvScreen.svelte";
 import { focusDefault } from "#lib/tv/focus.ts";
@@ -125,6 +129,8 @@ async function load() {
 					eyebrow: i18n.home_continue_watching(),
 					pos: "50% 35%",
 					code: r.code,
+					sub: `${runtime(t.runtime ?? 0)} · ${badges(t.file_summary).slice(0, 2).join(" ")}`,
+					aria: `${t.title}, ${common.left}`,
 				},
 			];
 		const ep = { season: r.season as number, episode: r.episode as number, title: r.sub };
@@ -134,7 +140,9 @@ async function load() {
 				key: `ep:${r.episodeId}`,
 				eyebrow: r.next ? i18n.home_up_next_episode(ep) : i18n.home_continue_episode(ep),
 				pos: stillPos(ep.episode, ep.season),
-				code: i18n.common_episode_code({ season: ep.season, episode: ep.episode }),
+				code: i18n.home_tv_episode_code({ season: ep.season, episode: ep.episode }),
+				sub: r.sub,
+				aria: `${t.title} ${i18n.common_episode_code({ season: ep.season, episode: ep.episode })}, ${common.left}`,
 			},
 		];
 	});
@@ -145,13 +153,13 @@ async function load() {
 	const genre = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
 	rows = [
 		...(cont.length
-			? [{ title: i18n.home_continue_watching(), wide: true, h: 407, ch: 270, items: cont }]
+			? [{ title: i18n.home_continue_watching(), wide: true, h: 487, ch: 350, items: cont }]
 			: []),
 		{
 			title: i18n.home_recent_movies(),
 			wide: false,
-			h: 454,
-			ch: 348,
+			h: 496,
+			ch: 390,
 			items: recent(movies)
 				.slice(0, 12)
 				.map((t) => poster("movies", t, i18n.home_recently_added())),
@@ -159,8 +167,8 @@ async function load() {
 		{
 			title: i18n.home_recent_shows(),
 			wide: false,
-			h: 454,
-			ch: 348,
+			h: 496,
+			ch: 390,
 			items: recent(shows)
 				.slice(0, 12)
 				.map((t) => poster("series", t, i18n.home_new_episodes())),
@@ -168,8 +176,8 @@ async function load() {
 		{
 			title: genre,
 			wide: false,
-			h: 454,
-			ch: 348,
+			h: 496,
+			ch: 390,
 			items: [
 				...movies.filter((t) => t.genres.includes(genre)).map((t) => poster("movies", t, genre)),
 				...shows.filter((t) => t.genres.includes(genre)).map((t) => poster("series", t, genre)),
@@ -238,33 +246,42 @@ const onFocus = (it: Item, ri: number) => {
 					<div class="row" data-tv-row="1">
 						{#each r.items as it, ii (it.key)}
 							{#if r.wide}
+								<!-- Like the desktop Resume card: the still with its play button, time left and progress; title, episode and its name under it. Focus lifts the still only. -->
 								<button
 									type="button"
 									data-tv="1"
 									data-tv-default={ri === 0 && ii === 0 ? "1" : undefined}
 									data-fid={it.key}
 									class="wide"
+									aria-label={it.aria}
 									onfocus={() => onFocus(it, ri)}
 									onclick={() => goto(it.href)}
 								>
-									<img
-										src={it.img}
-										alt=""
-										loading="lazy"
-										style:object-position={it.pos}
-										onerror={orPoster(artwork(it.kind, it.t.id, "poster"))}
-									>
-									<span class="wide-shade"></span>
-									<span class="cap"
-										><span class="cap-title">{it.t.title}</span
-										><span class="cap-code">{it.code}</span></span
-									>
-									<span class="wide-bar"><span style:width="{it.pct}%"></span></span>
+									<span class="still">
+										<img
+											src={it.img}
+											alt=""
+											loading="lazy"
+											style:object-position={it.pos}
+											onerror={orPoster(artwork(it.kind, it.t.id, "poster"))}
+										>
+										<span class="wide-shade"></span>
+										<span class="disc"><Play size={24} fill="currentColor" /></span>
+										<span class="wide-left">{it.left}</span>
+										<span class="wide-bar"><span style:width="{it.pct}%"></span></span>
+									</span>
+									<span class="cap">
+										<span class="cap-line"
+											><span class="cap-title">{it.t.title}</span
+											><span class="cap-code">{it.code}</span></span
+										>
+										<span class="cap-sub">{it.sub}</span>
+									</span>
 								</button>
 							{:else}
 								<PosterCard
 									size="tv"
-									bare
+									rail
 									width={232}
 									title={it.t.title}
 									src={artwork(it.kind, it.t.id, "poster")}
@@ -459,31 +476,38 @@ h2 {
 
 .wide {
 	flex: none;
-	position: relative;
-	display: block;
+	width: 480px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
 	padding: 0;
 	border: 0;
-	overflow: hidden;
-	background: var(--bg-card);
+	background: transparent;
+	color: var(--fg);
+	text-align: left;
 	cursor: pointer;
 	outline: none;
+}
+
+.still {
+	position: relative;
+	display: block;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	border-radius: 14px;
+	overflow: hidden;
+	background: var(--bg-card);
 	transition:
 		transform 220ms var(--ease),
 		box-shadow 220ms;
 }
 
-.wide {
-	width: 480px;
-	aspect-ratio: 16 / 9;
-	border-radius: 14px;
-}
-
-.wide:focus {
+.wide:focus .still {
 	transform: translateY(-10px);
 	box-shadow: var(--shadow-tv-focus);
 }
 
-.wide img {
+.still img {
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
@@ -493,34 +517,31 @@ h2 {
 .wide-shade {
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(0deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0) 55%);
+	background: linear-gradient(0deg, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0) 45%);
 }
 
-.cap {
+.disc {
 	position: absolute;
 	left: 18px;
+	bottom: 20px;
+	width: 58px;
+	height: 58px;
+	display: grid;
+	place-items: center;
+	padding-left: 3px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--fg) 92%, transparent);
+	color: var(--fg-on-accent);
+}
+
+.wide-left {
+	position: absolute;
 	right: 18px;
-	bottom: 16px;
-	display: flex;
-	justify-content: space-between;
-	align-items: flex-end;
-	gap: 12px;
-	text-align: left;
-}
-
-.cap-title {
-	font-size: 23px;
-	font-weight: 600;
-	color: var(--fg);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.cap-code {
-	flex: none;
-	font: 500 18px var(--font-mono);
-	color: var(--fg-muted);
+	bottom: 22px;
+	font: 500 20px var(--font-mono);
+	color: #fff;
+	text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
 }
 
 .wide-bar {
@@ -528,7 +549,46 @@ h2 {
 	left: 0;
 	right: 0;
 	bottom: 0;
-	height: 5px;
+	height: 6px;
 	background: rgba(255, 255, 255, 0.2);
+}
+
+.cap {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	padding: 0 2px;
+}
+
+.cap-line {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+	min-width: 0;
+}
+
+.cap-title {
+	flex: 1;
+	min-width: 0;
+	font-size: 25px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.cap-code {
+	flex: none;
+	font: 500 19px var(--font-mono);
+	color: var(--fg-subtle);
+}
+
+.cap-sub {
+	font-size: 20px;
+	color: var(--fg-muted);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 </style>

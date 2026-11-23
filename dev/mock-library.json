@@ -2460,7 +2460,12 @@
      "title": "Batman Begins",
      "year": 2005
     }
-   ]
+   ],
+   "biography": "Irish actor known for 28 Days Later, six series as Tommy Shelby in Peaky Blinders, and a long run of films with Christopher Nolan that led to the title role in Oppenheimer, which won him the Academy Award for Best Actor.",
+   "birthday": "1976-05-25",
+   "place_of_birth": "Douglas, County Cork, Ireland",
+   "tmdb_id": 2037,
+   "imdb_id": "nm0614165"
   },
   "connie-nielsen": {
    "name": "Connie Nielsen",
@@ -3477,7 +3482,12 @@
      "title": "The Wild Robot",
      "year": 2024
     }
-   ]
+   ],
+   "biography": "Chilean-born American actor. After Game of Thrones and Narcos, he led The Mandalorian and played Joel Miller in The Last of Us.",
+   "birthday": "1975-04-02",
+   "place_of_birth": "Santiago, Chile",
+   "tmdb_id": 1253360,
+   "imdb_id": "nm0050959"
   },
   "rami-malek": {
    "name": "Rami Malek",
@@ -3527,7 +3537,12 @@
      "title": "The Greatest Showman",
      "year": 2017
     }
-   ]
+   ],
+   "biography": "Swedish actress who broke through internationally as Elizabeth Woodville in The White Queen (2013). She went on to play Ilsa Faust in the Mission: Impossible films, Lady Jessica in Dune and Dune: Part Two, and Juliette Nichols in Silo.",
+   "birthday": "1983-10-19",
+   "place_of_birth": "Stockholm, Sweden",
+   "tmdb_id": 933238,
+   "imdb_id": "nm0272581"
   },
   "robert-downey-jr": {
    "name": "Robert Downey Jr.",
@@ -3752,7 +3767,12 @@
      "title": "Interstellar",
      "year": 2014
     }
-   ]
+   ],
+   "biography": "American and French actor. Call Me by Your Name (2017) earned him an Academy Award nomination; he has since played Paul Atreides in Dune and Dune: Part Two, Willy Wonka in Wonka, and Bob Dylan in A Complete Unknown.",
+   "birthday": "1995-12-27",
+   "place_of_birth": "New York City, USA",
+   "tmdb_id": 1190668,
+   "imdb_id": "nm3154303"
   },
   "tom-burke": {
    "name": "Tom Burke",
@@ -3907,7 +3927,12 @@
      "title": "The Greatest Showman",
      "year": 2017
     }
-   ]
+   ],
+   "biography": "American actress and singer. She started on Disney Channel’s Shake It Up, played MJ in the Spider-Man: Homecoming trilogy and Chani in Dune, and has won two Emmy Awards for Euphoria.",
+   "birthday": "1996-09-01",
+   "place_of_birth": "Oakland, California, USA",
+   "tmdb_id": 505710,
+   "imdb_id": "nm3918035"
   }
  }
 }

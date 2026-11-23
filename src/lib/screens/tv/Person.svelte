@@ -3,6 +3,7 @@ import { m as i18n } from "#lib/paraglide/messages.js";
 import { goto } from "#lib/ui/nav.ts";
 import LoadFailed from "#lib/tv/LoadFailed.svelte";
 import TvScreen from "#lib/tv/TvScreen.svelte";
+import { bornLine } from "#lib/core/person.ts";
 import type { Credit, Person } from "#lib/core/types.ts";
 import { monogram, seasonSpan } from "#lib/core/format.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
@@ -130,6 +131,10 @@ const open = (c: Pick<Credit, "kind" | "id" | "seasons">) =>
 						<div class="eyebrow">{DEPARTMENTS[p.department]?.() ?? p.department}</div>
 						<h1>{p.name}</h1>
 						<div class="sum">{summary}</div>
+						{#if p.birthday}
+							<div class="born">{bornLine(p)}</div>
+						{/if}
+						<p class="bio" class:none={!p.biography}>{p.biography || i18n.person_no_biography()}</p>
 					</div>
 				</header>
 
@@ -282,6 +287,29 @@ h1 {
 .sum {
 	font: 400 24px var(--font-mono);
 	color: var(--fg-muted);
+}
+
+.born {
+	margin-top: 10px;
+	font-size: 22px;
+	color: var(--fg-subtle);
+}
+
+.bio {
+	margin: 18px 0 0;
+	max-width: 1100px;
+	font-size: 24px;
+	line-height: 1.5;
+	color: var(--fg-muted);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+	overflow: hidden;
+}
+
+.bio.none {
+	color: var(--fg-subtle);
 }
 
 section {

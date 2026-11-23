@@ -85,6 +85,7 @@ import NotFound from "#lib/ui/NotFound.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
 import { useScroll } from "#lib/ui/scroll.ts";
 import TechDetails, { type Row } from "#lib/ui/TechDetails.svelte";
+import MoreText from "#lib/ui/MoreText.svelte";
 import WatchMarks from "#lib/ui/WatchMarks.svelte";
 import { watchInfo } from "#lib/core/watch-info.ts";
 import {
@@ -813,14 +814,20 @@ const heroHeight = $derived(
 						<Chip>{c}</Chip>
 					{/each}
 				</div>
-				<p>{t.overview}</p>
+				<MoreText text={t.overview} lines={3} variant="hero" />
 				<div class="actions">
 					<button type="button" class="cta" disabled={!primary} onclick={play}>
 						<Icon name="play" filled size={18} />{primaryText}
 					</button>
 					{#if !series && resuming}
-						<button type="button" class="glass restart" onclick={() => goto(playUrl("movies", id))}>
-							<Icon name="skip-back" size={17} stroke={1.75} />{i18n.detail_from_start()}
+						<button
+							type="button"
+							class="glass sq"
+							aria-label={i18n.detail_play_from_start()}
+							onclick={() => goto(playUrl("movies", id))}
+						>
+							<Tip text={i18n.detail_play_from_start()} />
+							<Icon name="skip-back" size={18} stroke={1.9} />
 						</button>
 					{/if}
 					{#if resuming}
@@ -1005,7 +1012,9 @@ const heroHeight = $derived(
 										ratio="2 / 3"
 									/><WatchMarks info={watchInfo(it, it.kind, lib.watch)} /></span
 								>
-								<span class="name">{it.title}</span>
+								<span class="name" class:slp-dot={watchInfo(it, it.kind, lib.watch).unread}
+									>{it.title}</span
+								>
 							</button>
 						{/each}
 					</div>
@@ -1150,18 +1159,9 @@ h1 {
 	white-space: nowrap;
 }
 
-p {
-	margin: 0;
-	max-width: 600px;
-	font-size: 15px;
-	line-height: 1.55;
-	color: var(--fg-muted);
-	text-wrap: pretty;
-}
-
 .actions {
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	align-items: center;
 	gap: 10px;
 	margin-top: 6px;

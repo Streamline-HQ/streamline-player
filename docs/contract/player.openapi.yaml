@@ -1238,11 +1238,16 @@ components:
         total_seasons: { type: integer, nullable: true }
     Person:
       type: object
-      required: [id, name, department, credits, known_for]
+      required: [id, name, department, biography, birthday, place_of_birth, tmdb_id, imdb_id, credits, known_for]
       properties:
         id: { type: string }
         name: { type: string }
         department: { type: string }
+        biography: { type: string, description: "Empty until the server has fetched the person's details." }
+        birthday: { type: string, description: "As the provider gives it: `YYYY-MM-DD`, a bare year, or empty." }
+        place_of_birth: { type: string }
+        tmdb_id: { type: integer, description: 0 when TMDB has no id for this person. }
+        imdb_id: { type: string, description: "`nm…`, or empty." }
         credits:
           type: array
           items: { $ref: "#/components/schemas/Credit" }

@@ -581,6 +581,11 @@ def person(pid):
         "id": pid,
         "name": PEOPLE[pid]["name"],
         "department": "Acting",
+        "biography": PEOPLE[pid].get("biography", ""),
+        "birthday": PEOPLE[pid].get("birthday", ""),
+        "place_of_birth": PEOPLE[pid].get("place_of_birth", ""),
+        "tmdb_id": PEOPLE[pid].get("tmdb_id", 0),
+        "imdb_id": PEOPLE[pid].get("imdb_id", ""),
         "credits": credits,
         "known_for": known,
     }

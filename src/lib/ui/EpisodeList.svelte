@@ -140,11 +140,8 @@ let {
 						></button>
 						<span class="disc"><Icon name="play" filled size={13} /></span>
 					{/if}
-					{#if e.state === "unwatched"}
-						<span class="slp-unread" aria-hidden="true"></span>
-					{/if}
 					{#if e.isNew}
-						<span class="new" class:after-unread={e.state === "unwatched"}>{newLabel}</span>
+						<span class="new">{newLabel}</span>
 					{/if}
 					{#if e.state === "progress"}
 						<span class="bar-p"><span style:width="{e.pct}%"></span></span>
@@ -153,7 +150,7 @@ let {
 				<span class="text">
 					<span class="line">
 						<span class="num">{e.num}</span>
-						<span class="name">{e.title}</span>
+						<span class="name" class:slp-dot={e.state === "unwatched"}>{e.title}</span>
 					</span>
 					<span class="sub">
 						<span>{e.runtime}</span>
@@ -365,10 +362,6 @@ section {
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--accent-text);
-}
-
-.new.after-unread {
-	left: 28px;
 }
 
 .bar-p {

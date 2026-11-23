@@ -38,6 +38,7 @@ let {
 	leftLabel,
 	size = "desktop",
 	bare = false,
+	rail = false,
 	full = false,
 	width,
 	playLabel,
@@ -65,6 +66,8 @@ let {
 	size?: "desktop" | "tv" | "phone";
 	/** TV rails: the art alone, no title. */
 	bare?: boolean;
+	/** TV Home rows: the title under the art, a size down. */
+	rail?: boolean;
 	/** TV: the note and the sub line under the title too. */
 	full?: boolean;
 	/** A fixed width in a row; omitted, the card fills its grid cell. */
@@ -83,6 +86,8 @@ let {
 } = $props();
 
 const unread = $derived(!!info?.unread);
+// The title carries the "Not started" dot; art with no title beside it keeps it.
+const dotOnArt = $derived(size === "tv" && bare);
 const stop = (e: Event, then: () => void) => {
 	e.stopPropagation();
 	then();
@@ -120,10 +125,12 @@ const h = hold(
 
 {#snippet markers()}
 	{#if info}
-		<WatchMarks {info} {leftLabel} />
+		<WatchMarks {info} {leftLabel} {dotOnArt} />
 	{/if}
 	{#if badge}
-		<span class="slp-new" style:left="calc({unread ? 28 : 8}px * var(--mk, 1))">{badge}</span>
+		<span class="slp-new" style:left="calc({dotOnArt && unread ? 34 : 8}px * var(--mk, 1))"
+			>{badge}</span
+		>
 	{/if}
 {/snippet}
 
@@ -212,7 +219,7 @@ const h = hold(
 		</button>
 		{#if !bare}
 			<span class="tv-lines">
-				<span class="tv-title">{title}</span>
+				<span class="tv-title" class:rail class:slp-dot={unread}>{title}</span>
 				{#if full && note}
 					<span class="tv-note">{note}</span>
 				{/if}
@@ -246,7 +253,7 @@ const h = hold(
 			{@render markers()}
 		</span>
 		<span class="phone-lines">
-			<span class="phone-title">{title}</span>
+			<span class="phone-title" class:slp-dot={unread}>{title}</span>
 			{#if full && note}
 				<span class="phone-note">{note}</span>
 			{/if}
@@ -278,7 +285,7 @@ const h = hold(
 		</span>
 		<span class="text">
 			<span class="lines">
-				<span class="title">{title}</span>
+				<span class="title" class:slp-dot={unread}>{title}</span>
 				{#if note}
 					<span class="note">{note}</span>
 				{/if}
@@ -433,6 +440,11 @@ const h = hold(
 .tv-title {
 	font-size: 24px;
 	font-weight: 500;
+}
+
+.tv-title.rail {
+	padding: 0 2px;
+	font-size: 22px;
 }
 
 .tv-note {

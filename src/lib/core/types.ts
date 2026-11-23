@@ -57,6 +57,14 @@ export type Person = {
 	id: string;
 	name: string;
 	department: string;
+	/** Empty until the server has fetched the person's details. */
+	biography: string;
+	/** `YYYY-MM-DD`, a bare year, or empty. */
+	birthday: string;
+	place_of_birth: string;
+	/** 0 when TMDB has no id for this person. */
+	tmdb_id: number;
+	imdb_id: string;
 	credits: Credit[];
 	known_for: { title: string; year: number; kind?: Kind; id?: number }[];
 };

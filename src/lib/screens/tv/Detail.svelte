@@ -286,36 +286,54 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 					<button type="button" data-tv="1" data-tv-default="1" class="act main" onclick={play}>
 						<Play size={28} fill="currentColor" />{primary}
 					</button>
+					<!-- Round icon buttons beside the main one; the focused one shows its name underneath (tvOS). -->
 					{#if hasRestart}
 						<button
 							type="button"
 							data-tv="1"
-							class="act"
+							class="round"
+							aria-label={i18n.detail_play_from_start()}
 							onclick={() => goto(`/player/movies/${id}`)}
 						>
-							<SkipBack size={26} strokeWidth={2} />{i18n.detail_from_start()}
+							<SkipBack size={28} strokeWidth={2} />
+							<span class="cap">{i18n.detail_from_start()}</span>
 						</button>
 					{/if}
 					{#if resetMedia}
-						<button type="button" data-tv="1" class="act" onclick={resetProgress}>
-							<RotateCcw size={26} strokeWidth={2} />{i18n.detail_reset()}
+						<button
+							type="button"
+							data-tv="1"
+							class="round"
+							aria-label={i18n.detail_reset()}
+							onclick={resetProgress}
+						>
+							<RotateCcw size={28} strokeWidth={2} /><span class="cap">{i18n.detail_reset()}</span>
 						</button>
 					{/if}
-					<button type="button" data-tv="1" class="act mark" class:watched onclick={toggleWatched}>
-						<WatchGlyph on={watched} size={26} stroke={2.2} />
-						{watched ? i18n.detail_watched() : i18n.detail_mark_watched()}
+					<button
+						type="button"
+						data-tv="1"
+						class="round"
+						class:watched
+						aria-pressed={watched}
+						aria-label={watched ? i18n.detail_watched() : i18n.detail_mark_watched()}
+						onclick={toggleWatched}
+					>
+						<WatchGlyph on={watched} size={28} stroke={2.2} />
+						<span class="cap">{watched ? i18n.detail_watched() : i18n.detail_mark_watched()}</span>
 					</button>
 					{#if canScan()}
 						{@const title = t}
 						<button
 							type="button"
 							data-tv="1"
-							class="act"
+							class="round"
 							aria-label={i18n.detail_scan_title({ title: title.title })}
 							onclick={() =>
 								scanTitle(kind, id, i18n.detail_toast_scanning_title({ title: title.title }), eps)}
 						>
-							<RefreshCw size={26} strokeWidth={2} />{i18n.detail_scan_short()}
+							<RefreshCw size={28} strokeWidth={2} />
+							<span class="cap">{i18n.detail_scan_for_changes()}</span>
 						</button>
 					{/if}
 				</div>
@@ -388,11 +406,8 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 										style:filter={e.has_file ? "none" : "grayscale(1)"}
 										onerror={orPoster(artwork("series", id, "poster"))}
 									>
-									{#if unread}
-										<span class="slp-unread slp-mk--tv" aria-hidden="true"></span>
-									{/if}
 									{#if e.has_file && arrived.has(`${curSeason}:${e.number}`)}
-										<span class="new" class:after-unread={unread}>{i18n.home_new()}</span>
+										<span class="new">{i18n.home_new()}</span>
 									{/if}
 									{#if inProgress(w)}
 										<span class="bar"><span style:width="{pct(w)}%"></span></span>
@@ -403,7 +418,7 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 										>{i18n.detail_episode_number({ n: String(e.number).padStart(2, "0") })}
 										&middot; {runtime(e.runtime)}</span
 									>
-									<span class="ep-title">{e.title}</span>
+									<span class="ep-title" class:slp-dot={unread}>{e.title}</span>
 								</span>
 							</button>
 						{/each}
@@ -414,6 +429,8 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 					<div class="more-title">{i18n.detail_more_like_this()}</div>
 					<div class="similar">
 						{#each similar as it (`${it.kind}:${it.id}`)}
+							{@const info = watchInfo(it, it.kind, watch)}
+							<!-- Focus lifts the poster, not the title under it. -->
 							<button
 								type="button"
 								data-tv="1"
@@ -421,13 +438,16 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 								aria-label={it.title}
 								onclick={() => goto(`/detail/${it.kind}/${it.id}`)}
 							>
-								<img
-									src={artwork(it.kind, it.id, "poster")}
-									alt={it.title}
-									loading="lazy"
-									onerror={hideBroken}
-								>
-								<WatchMarks info={watchInfo(it, it.kind, watch)} />
+								<span class="sim-art">
+									<img
+										src={artwork(it.kind, it.id, "poster")}
+										alt=""
+										loading="lazy"
+										onerror={hideBroken}
+									>
+									<WatchMarks {info} />
+								</span>
+								<span class="sim-title" class:slp-dot={info.unread}>{it.title}</span>
 							</button>
 						{/each}
 					</div>
@@ -559,55 +579,89 @@ p {
 	align-items: center;
 	gap: 18px;
 	margin-top: 14px;
+	margin-bottom: 34px;
+}
+
+.act,
+.round {
+	border: 0;
+	background: rgba(16, 16, 22, 0.72);
+	backdrop-filter: blur(18px);
+	-webkit-backdrop-filter: blur(18px);
+	box-shadow:
+		inset 0 0 0 1.5px rgba(255, 255, 255, 0.26),
+		0 8px 24px rgba(0, 0, 0, 0.35);
+	color: var(--fg);
+	cursor: pointer;
+	outline: none;
 }
 
 .act {
 	height: 72px;
 	display: flex;
 	align-items: center;
-	gap: 14px;
-	padding: 0 32px;
-	border: 0;
+	gap: 16px;
+	padding: 0 38px 0 32px;
 	border-radius: var(--radius-lg);
-	background: rgba(255, 255, 255, 0.08);
-	color: var(--fg);
 	font-size: 27px;
-	font-weight: 500;
-	cursor: pointer;
-	outline: none;
-	transition: transform var(--dur-fast);
-}
-
-.act.mark {
-	position: relative;
-	padding: 0 30px;
-	transition:
-		transform var(--dur-fast),
-		color 260ms var(--ease);
-}
-
-.act.main {
+	font-weight: 600;
 	transition:
 		transform var(--dur-fast),
 		background var(--dur-fast);
-	gap: 16px;
-	padding: 0 38px 0 32px;
-	background: rgba(255, 255, 255, 0.14);
-	font-weight: 600;
-}
-
-.act.watched {
-	color: var(--status-available);
 }
 
 .act:focus {
 	background: var(--player-ink);
 	color: var(--fg-on-accent);
 	transform: scale(1.06);
+	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
-.act.main:focus {
+.round {
+	position: relative;
+	flex: none;
+	width: 72px;
+	height: 72px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border-radius: 50%;
+	transition:
+		transform var(--dur-fast),
+		background var(--dur-fast),
+		color var(--dur-fast);
+}
+
+.round.watched {
+	color: var(--status-available);
+}
+
+.round:focus {
+	background: var(--player-ink);
+	color: var(--fg-on-accent);
+	transform: scale(1.1);
 	box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.cap {
+	position: absolute;
+	left: 50%;
+	top: calc(100% + 14px);
+	transform: translate(-50%, -4px) scale(0.91);
+	white-space: nowrap;
+	font-size: 20px;
+	font-weight: 500;
+	color: var(--fg);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		opacity 160ms var(--ease),
+		transform 160ms var(--ease);
+}
+
+.round:focus .cap {
+	opacity: 1;
+	transform: translate(-50%, 0) scale(0.91);
 }
 
 .more {
@@ -708,10 +762,6 @@ p {
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
 	color: var(--accent-text);
-}
-
-.new.after-unread {
-	left: 44px;
 }
 
 .still img {
@@ -854,22 +904,31 @@ p {
 }
 
 .sim {
-	position: relative;
-	overflow: clip;
 	flex: none;
 	width: 220px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
 	padding: 0;
 	border: 0;
-	border-radius: 14px;
 	background: transparent;
+	color: var(--fg);
+	text-align: left;
 	cursor: pointer;
 	outline: none;
+}
+
+.sim-art {
+	position: relative;
+	display: block;
+	border-radius: 14px;
+	overflow: clip;
 	transition:
 		transform 180ms var(--ease),
 		box-shadow 180ms;
 }
 
-.sim:focus {
+.sim:focus .sim-art {
 	transform: scale(1.08);
 	box-shadow:
 		0 0 0 4px var(--fg),
@@ -879,8 +938,16 @@ p {
 .sim img {
 	width: 220px;
 	aspect-ratio: 2 / 3;
-	border-radius: 14px;
 	object-fit: cover;
 	display: block;
+}
+
+.sim-title {
+	padding: 0 2px;
+	font-size: 22px;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: clip;
+	text-overflow: ellipsis;
 }
 </style>

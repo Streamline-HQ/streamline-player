@@ -186,9 +186,6 @@ onMount(() => {
 				<button type="button" class="row" onclick={() => open(t)}>
 					<span class="slp-art slp-mk--thumb thumb">
 						<Art src={artwork(t.kind, t.id, "poster")} kind="poster" />
-						{#if info.unread}
-							<span class="slp-unread" aria-hidden="true"></span>
-						{/if}
 						{#if info.inProgress}
 							<span class="slp-prog"
 								><i><b style:width="{info.pct}%"></b></i></span
@@ -196,7 +193,7 @@ onMount(() => {
 						{/if}
 					</span>
 					<span class="copy">
-						<span class="name">{t.title}</span>
+						<span class="name" class:slp-dot={info.unread}>{t.title}</span>
 						<span class="meta"
 							>{kindLabel(t)}
 							·
@@ -206,6 +203,7 @@ onMount(() => {
 									class="slp-count slp-count--inline"
 									role="img"
 									aria-label={i18n.card_left_label({ count: info.left })}
+									data-word={i18n.card_left_word()}
 									>{info.left}</span
 								>
 							{/if}</span

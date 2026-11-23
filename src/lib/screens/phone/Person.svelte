@@ -1,6 +1,7 @@
 <script lang="ts">
 import { monogram, seasonSpan } from "#lib/core/format.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
+import { bornLine, personLinks } from "#lib/core/person.ts";
 import type { Credit, Person } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { titleCard } from "#lib/screens/title-card.svelte.ts";
@@ -9,13 +10,16 @@ import EmptyState from "#lib/ui/EmptyState.svelte";
 import Icon from "#lib/ui/Icon.svelte";
 import { hideBroken } from "#lib/ui/img.ts";
 import { goto } from "#lib/ui/nav.ts";
+import MoreText from "#lib/ui/MoreText.svelte";
 import NotFound from "#lib/ui/NotFound.svelte";
+import PersonLinks from "#lib/ui/PersonLinks.svelte";
 import PosterCard from "#lib/ui/PosterCard.svelte";
 import {
 	artwork,
 	headshot,
 	home,
 	library,
+	openExternal,
 	person as fetchPerson,
 	title,
 	watchState,
@@ -177,7 +181,23 @@ const subOf = (c: Credit) =>
 				</span>
 				<h1>{p.name}</h1>
 				<span class="summary">{summary}</span>
+				{#if p.birthday}
+					<span class="born">{bornLine(p)}</span>
+				{/if}
 			</header>
+
+			<section class="bio">
+				<h2>{i18n.person_biography()}</h2>
+				<MoreText
+					text={p.biography || i18n.person_no_biography()}
+					lines={4}
+					variant="bio-phone"
+					color={p.biography ? undefined : "var(--fg-subtle)"}
+				/>
+				<div class="links">
+					<PersonLinks links={personLinks(p)} phone onopen={(href) => void openExternal(href)} />
+				</div>
+			</section>
 
 			{#if known.length}
 				<section class="known">
@@ -347,6 +367,22 @@ h1 {
 .summary {
 	font: 400 11.5px var(--font-mono);
 	color: var(--fg-muted);
+}
+
+.born {
+	font-size: 12.5px;
+	color: var(--fg-subtle);
+}
+
+.bio {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 0 20px;
+}
+
+.links {
+	margin-top: 6px;
 }
 
 h2 {
