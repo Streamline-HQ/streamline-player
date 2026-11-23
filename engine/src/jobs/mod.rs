@@ -111,6 +111,10 @@ pub struct JobRequest {
     /// Where the finished job's result is posted, signed with the secret.
     #[serde(default)]
     pub callback: Option<String>,
+    /// Queues a finished job again instead of answering `job_exists`; one still queued or
+    /// running is left as it is.
+    #[serde(default)]
+    pub rerun: bool,
     #[serde(flatten)]
     pub spec: JobSpec,
 }
@@ -599,13 +603,18 @@ impl Jobs {
                 .jobs
                 .get(&r.job_id)
                 .is_some_and(|e| matches!(e.state, JobState::Queued | JobState::Running));
-            // Asked for again once finished: the caller does not have the result, so it is
-            // posted once more.
-            if let (false, Some(url)) = (unfinished, &r.callback) {
-                self.0.keep_callback(&r.job_id, url);
-                self.0.finished.notify_one();
+            if unfinished {
+                return Err(ApiError::job_exists());
             }
-            return Err(ApiError::job_exists());
+            if !r.rerun {
+                // Asked for again once finished: the caller does not have the result, so it is
+                // posted once more.
+                if let Some(url) = &r.callback {
+                    self.0.keep_callback(&r.job_id, url);
+                    self.0.finished.notify_one();
+                }
+                return Err(ApiError::job_exists());
+            }
         }
         if r.priority == Priority::Interactive && q.interactive.len() >= self.0.cfg.max_queued {
             return Err(ApiError::queue_full(QUEUE_FULL_RETRY_SECS));
@@ -1214,6 +1223,21 @@ mod tests {
             .submit(analyze_req(1, "/m/a", Priority::Background))
             .unwrap_err();
         assert_eq!(err.code, "job_exists");
+    }
+
+    #[tokio::test]
+    async fn rerun_queues_a_finished_job_again() {
+        let f = Fixture::new(|_| {});
+        let jobs = f.jobs();
+        jobs.submit(analyze_req(1, "/m/a", Priority::Background))
+            .unwrap();
+        finished(&jobs, 1).await;
+        let mut again = analyze_req(1, "/m/a", Priority::Background);
+        again["rerun"] = json!(true);
+        jobs.submit(again.clone()).unwrap();
+        assert_ne!(jobs.status(&id(1)).unwrap().state, JobState::Done);
+        assert_eq!(jobs.submit(again).unwrap_err().code, "job_exists");
+        assert_eq!(finished(&jobs, 1).await.state, JobState::Done);
     }
 
     #[tokio::test]

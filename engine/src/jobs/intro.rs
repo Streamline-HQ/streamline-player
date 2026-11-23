@@ -12,7 +12,9 @@ use crate::config::Config;
 
 // Chromaprint hashes 4096 samples of 11025 Hz audio with a two thirds overlap.
 const ITEM_SECS: f64 = 1365.0 / 11025.0;
-const WINDOW_SECS: f64 = 600.0;
+/// A season premiere's cold open can run past ten minutes (For All Mankind S02E01: 10:19).
+const HEAD_WINDOW_SECS: f64 = 1200.0;
+const TAIL_WINDOW_SECS: f64 = 600.0;
 const MIN_SHARED_SECS: f64 = 15.0;
 const MAX_BIT_ERRORS: u32 = 6;
 const MAX_GAP_SECS: f64 = 3.5;
@@ -200,7 +202,12 @@ async fn window(
             continue;
         };
         // Half the file at most, so a short episode's credits can't pass for its intro.
-        let length = WINDOW_SECS.min(duration / 2.0);
+        let window = if tail {
+            TAIL_WINDOW_SECS
+        } else {
+            HEAD_WINDOW_SECS
+        };
+        let length = window.min(duration / 2.0);
         let start = if tail { duration - length } else { 0.0 };
         let print = match fingerprint(&cfg.ffmpeg(), path, start, length).await {
             Ok(print) => Some(print),
