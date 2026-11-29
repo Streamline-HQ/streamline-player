@@ -1,3 +1,9 @@
 allowBuilds:
   # Its install script downloads a font list for local-font lookups, which the player turns off.
   lfa-ponyfill: false
+  # Its postinstall only makes its own config files world-writable; the owner can already write them.
+  "@webos-tools/cli": false
+  # ssh2 (from @webos-tools/cli) builds an optional native crypto binding and falls back to pure JS.
+  ssh2: false
+  # An optional native addon of ssh2, built with node-gyp; ssh2 runs without it.
+  cpu-features: false
