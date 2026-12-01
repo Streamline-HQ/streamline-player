@@ -33,15 +33,23 @@ import type {
 	Tracks,
 } from "#lib/core/playback/port.ts";
 import { parseTrickplay, type Trickplay } from "#lib/core/trickplay.ts";
-import { type Choice, subsRule } from "#lib/core/playback/choice.ts";
+import {
+	type Choice,
+	type Ref,
+	scopeInForce,
+	storeChoice,
+	subsRule,
+} from "#lib/core/playback/choice.ts";
 import {
 	autoForcedSub,
 	cueAt,
 	DEFAULT_SIZE_PX,
 	initialAudio,
+	language,
 	parseCues,
 	SIZE_PX,
 } from "#lib/core/playback/rules.ts";
+import { lib } from "#lib/core/library.svelte.ts";
 import { decodeHere, FRAME_RATE_MODE, myLanguage, prefs } from "#lib/core/prefs.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import type { Decision } from "#lib/core/types.ts";
@@ -76,6 +84,8 @@ export type PlayItem = {
 	anime: boolean;
 	/** What the viewer chose for this title on its page, over the device's settings. */
 	choice?: Choice | null;
+	/** Where a pick in the player is saved as the viewer's choice. */
+	ref?: Ref;
 	start: number;
 	onEnd?: () => void;
 };
@@ -475,6 +485,7 @@ export class Playback {
 
 	async pickSub(t: SubTrack | null, byViewer = true) {
 		this.#subTouched ||= byViewer;
+		if (byViewer) this.#remember(t);
 		const info = t && subInfo(t);
 		const wantsBurn = !!info?.burnOnly;
 		const changedBurn = wantsBurn !== this.burn || (wantsBurn && this.subPick !== t?.index);
@@ -526,6 +537,20 @@ export class Playback {
 		this.audioPick = t.index;
 		await this.#repatch({ audio_index: t.index });
 		this.#autoForced();
+		this.#remember(this.tracks?.subtitles.find((s) => s.index === this.subPick) ?? null);
+	}
+
+	/** The tracks on screen become the viewer's choice for this title, on every device of the account. */
+	#remember(sub: SubTrack | null) {
+		const ref = this.#item.ref;
+		const audio = this.selectedAudio;
+		if (!ref || !audio) return;
+		const c: Choice = {
+			audio: language(audio.language),
+			subs: !sub ? "off" : sub.forced ? "forced" : language(sub.language),
+		};
+		this.#item.choice = c;
+		lib.choices = storeChoice(lib.choices, ref, scopeInForce(lib.choices, ref), c);
 	}
 
 	#sessionTracks(): SessionTracks {

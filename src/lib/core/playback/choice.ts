@@ -32,6 +32,26 @@ export function applyChoice(all: Choices, r: Ref, scope: Scope, c: Choice): Choi
 	return next;
 }
 
+/** The scope whose rule plays now, so a pick in the player changes that rule; with none, the whole title's. */
+export function scopeInForce(all: Choices, r: Ref): Scope {
+	if (r.episode !== undefined && all[keyOf(r, "episode")]) return "episode";
+	if (r.season !== undefined && all[keyOf(r, "season")]) return "season";
+	return "title";
+}
+
+export type ChoiceRow = Choice & { key: string };
+/** The account's choices on the server, which this device's storage mirrors. */
+export type ChoicePort = {
+	langChoices(): Promise<ChoiceRow[]>;
+	setLangChoice(key: string, c: Choice): Promise<unknown>;
+};
+
+let port: ChoicePort | null = null;
+export const useChoicePort = (p: ChoicePort) => {
+	port = p;
+};
+
+/** Device storage holds the account's choices so a player can read them before any request. */
 export function loadChoices(): Choices {
 	try {
 		return JSON.parse(localStorage.getItem(KEY) ?? "{}");
@@ -40,12 +60,50 @@ export function loadChoices(): Choices {
 	}
 }
 
-export function saveChoices(all: Choices) {
+function keep(key: string, value: string) {
 	try {
-		localStorage.setItem(KEY, JSON.stringify(all));
+		localStorage.setItem(key, value);
 	} catch {
 		// Applies until the app closes.
 	}
+}
+
+const cache = (all: Choices) => keep(KEY, JSON.stringify(all));
+
+/** Saves a choice on this device and for the account, and returns the device's choices after it. */
+export function storeChoice(all: Choices, r: Ref, scope: Scope, c: Choice): Choices {
+	const next = applyChoice(all, r, scope, c);
+	cache(next);
+	// ponytail: a save that fails (offline) holds on this device until the next refresh brings the server's copy; queue it if that bites.
+	port?.setLangChoice(keyOf(r, scope), c).catch(() => {});
+	return next;
+}
+
+const UPLOADED = "lang-choices-uploaded";
+
+function loadFlag() {
+	try {
+		return localStorage.getItem(UPLOADED) === "1";
+	} catch {
+		return false;
+	}
+}
+
+/** The server's copy replaces the device's. The first time, the choices this device kept alone go up first, the wider before the narrower ones they would clear. */
+export async function refreshChoices(): Promise<Choices> {
+	if (!port) return loadChoices();
+	if (!loadFlag()) {
+		const mine = Object.entries(loadChoices()).sort(
+			([a], [b]) => a.split(":").length - b.split(":").length,
+		);
+		for (const [key, c] of mine) await port.setLangChoice(key, c);
+		keep(UPLOADED, "1");
+	}
+	const all = Object.fromEntries(
+		(await port.langChoices()).map(({ key, audio, subs }) => [key, { audio, subs }]),
+	);
+	cache(all);
+	return all;
 }
 
 export const choiceFor = (r: Ref) => effectiveChoice(loadChoices(), r);

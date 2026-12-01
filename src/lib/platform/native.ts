@@ -1,3 +1,4 @@
+import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
 import type { PlaybackPort, Session, Tracks } from "#lib/core/playback/port.ts";
 import { reportUnreachable } from "#lib/core/online.svelte.ts";
 import { FORM_FACTOR } from "#lib/platform/target.ts";
@@ -110,6 +111,11 @@ export const person = (id: string) => invoke<Person>("person", { id });
 export const watchState = () => invoke<{ items: Watch[] }>("watch_state").then(listOf);
 export const setWatched = (mediaId: string, watched: boolean) =>
 	invoke("set_watched", { mediaId, watched });
+
+useChoicePort({
+	langChoices: () => invoke<{ items: ChoiceRow[] }>("lang_choices").then(listOf),
+	setLangChoice: (key, c) => invoke("set_lang_choice", { key, ...c }),
+});
 
 // `convertFileSrc` would percent-encode the slashes of a whole path.
 const ARTWORK = convertFileSrc("", "artwork");

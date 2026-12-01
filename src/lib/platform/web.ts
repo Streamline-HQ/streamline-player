@@ -1,3 +1,4 @@
+import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
 import { resolve } from "$app/paths";
 import { browserDeviceName, pkcePair, SignInError } from "#lib/core/auth.ts";
 import type { PlaybackPort, PlayerEvent, Session, Tracks } from "#lib/core/playback/port.ts";
@@ -257,6 +258,11 @@ export const person = (id: string) =>
 export const watchState = () => call<{ items: Watch[] }>("GET", "/watchstate").then(listOf);
 export const setWatched = (mediaId: string, watched: boolean) =>
 	call("PUT", `/watchstate/${mediaId}`, { watched });
+
+useChoicePort({
+	langChoices: () => call<{ items: ChoiceRow[] }>("GET", "/langchoices").then(listOf),
+	setLangChoice: (key, c) => call("PUT", `/langchoices/${key}`, c),
+});
 
 export const artwork = (kind: Kind, id: number, name: "poster" | "poster-w342" | "backdrop") =>
 	`${streamline}/extensions/player/posters/${kind}/${id}/${name}.jpg`;

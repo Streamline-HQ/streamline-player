@@ -151,6 +151,7 @@ export async function loadLaunch(
 				mediaId,
 				titleName: t.title,
 				anime: isAnime(t.genres),
+				ref: { kind: "movies", id: t.id },
 				choice: choiceFor({ kind: "movies", id: t.id }),
 				start: resume ? (watch.find((w) => w.movie_id === id)?.position_seconds ?? 0) : 0,
 			},
@@ -182,6 +183,7 @@ export async function loadLaunch(
 			mediaId: e.media_file_id,
 			titleName: t.title,
 			anime: isAnime(t.genres),
+			ref: { kind: "series", id, season: e.season, episode: e.number },
 			choice: choiceFor({ kind: "series", id, season: e.season, episode: e.number }),
 			start: resume
 				? (watch.find((w) => w.media_id === e.media_file_id)?.position_seconds ?? 0)

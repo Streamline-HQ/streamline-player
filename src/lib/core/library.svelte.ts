@@ -1,3 +1,4 @@
+import { type Choices, loadChoices, refreshChoices } from "#lib/core/playback/choice.ts";
 import { equal, reconcile } from "#lib/core/reconcile.ts";
 import type { HomeFeed, Kind, Title, Watch } from "#lib/core/types.ts";
 
@@ -20,6 +21,7 @@ class Library {
 	shows = $state.raw<Title[]>([]);
 	watch = $state.raw<Watch[]>([]);
 	feed = $state.raw<HomeFeed | null>(null);
+	choices = $state.raw<Choices>(loadChoices());
 	loaded = $state(false);
 	error = $state<string | null>(null);
 }
@@ -48,11 +50,13 @@ const seriesOnHome = (watch: Watch[], feed: HomeFeed) => {
 };
 
 async function fetchAll(port: LibraryPort) {
-	const [movies, shows, watch, feed] = await Promise.all([
+	const [movies, shows, watch, feed, choices] = await Promise.all([
 		port.library("movies"),
 		port.library("series"),
 		port.watchState(),
 		port.home(),
+		// A server without language choices leaves the device's own.
+		refreshChoices().catch(() => loadChoices()),
 	]);
 	const known = new Set(shows.map((s) => s.id));
 	const details = new Map(
@@ -78,6 +82,7 @@ async function fetchAll(port: LibraryPort) {
 	);
 	lib.watch = reconcile(lib.watch, watch, (w) => w.media_id);
 	if (!equal(lib.feed, feed)) lib.feed = feed;
+	if (!equal(lib.choices, choices)) lib.choices = choices;
 	lib.loaded = true;
 	lib.error = null;
 }

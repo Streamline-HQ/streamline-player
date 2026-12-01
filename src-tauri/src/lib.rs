@@ -351,6 +351,29 @@ async fn set_watched(
 }
 
 #[tauri::command]
+async fn lang_choices(api: tauri::State<'_, Api>) -> Result<Value, String> {
+    api.call(reqwest::Method::GET, "/langchoices", None).await
+}
+
+#[tauri::command]
+async fn set_lang_choice(
+    api: tauri::State<'_, Api>,
+    key: String,
+    audio: String,
+    subs: String,
+) -> Result<Value, String> {
+    if !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b':') {
+        return Err(json!({ "error": { "code": "not_found" } }).to_string());
+    }
+    api.call(
+        reqwest::Method::PUT,
+        &format!("/langchoices/{key}"),
+        Some(json!({ "audio": audio, "subs": subs })),
+    )
+    .await
+}
+
+#[tauri::command]
 async fn me(api: tauri::State<'_, Api>) -> Result<Value, String> {
     api.call(reqwest::Method::GET, "/me", None).await
 }
@@ -1000,6 +1023,8 @@ pub fn run() {
             person,
             watch_state,
             set_watched,
+            lang_choices,
+            set_lang_choice,
             me,
             home,
             set_picture,

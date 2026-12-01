@@ -7,6 +7,7 @@ import {
 	choiceFor,
 	defaultChoice,
 	effectiveChoice,
+	scopeInForce,
 	subtitleLanguages,
 } from "../src/lib/core/playback/choice.ts";
 import {
@@ -246,5 +247,13 @@ eq(
 	{ audio: "x", subs: "off" },
 );
 eq(choiceFor({ kind: "movies", id: 1 }), null);
+
+eq(scopeInForce({}, r), "title");
+let s = applyChoice({}, r, "season", { audio: "Japanese", subs: "English" });
+eq(scopeInForce(s, r), "season");
+eq(scopeInForce(s, { ...r, season: 1 }), "title");
+s = applyChoice(s, r, "episode", { audio: "English", subs: "off" });
+eq(scopeInForce(s, r), "episode");
+eq(scopeInForce(s, { ...r, episode: 5 }), "season");
 
 console.log("detail-check ok");

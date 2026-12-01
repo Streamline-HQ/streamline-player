@@ -5,13 +5,7 @@ import { entry } from "#lib/core/downloads.svelte.ts";
 import { bulkState, buttonState } from "#lib/core/downloads-view.ts";
 import { applyWatch, lib } from "#lib/core/library.svelte.ts";
 import { episodeFor, playHref } from "#lib/core/library-view.ts";
-import {
-	type Choice,
-	type Choices,
-	defaultChoice,
-	loadChoices,
-	saveChoices,
-} from "#lib/core/playback/choice.ts";
+import { type Choice, defaultChoice, storeChoice } from "#lib/core/playback/choice.ts";
 import type { Tracks } from "#lib/core/playback/port.ts";
 import { isAnime } from "#lib/core/playback/rules.ts";
 import { myLanguage, prefs } from "#lib/core/prefs.svelte.ts";
@@ -33,10 +27,7 @@ export type LangOpen = {
 };
 
 /** The one audio-and-subtitles popover a card opens; the shell draws it. */
-export const cardLang: { open: LangOpen | null; choices: Choices } = $state({
-	open: null,
-	choices: loadChoices(),
-});
+export const cardLang: { open: LangOpen | null } = $state({ open: null });
 
 const choiceKey = (kind: Kind, id: number) => `${kind}:${id}`;
 
@@ -69,7 +60,7 @@ export async function openCardLang(kind: Kind, t: Title, el: HTMLElement) {
 	}
 	if (!el.isConnected) return;
 	const draft =
-		cardLang.choices[choiceKey(kind, t.id)] ??
+		lib.choices[choiceKey(kind, t.id)] ??
 		(tracks
 			? defaultChoice(tracks.audio, {
 					audioLang: prefs.audioLang,
@@ -85,8 +76,7 @@ export async function openCardLang(kind: Kind, t: Title, el: HTMLElement) {
 export function applyCardLang() {
 	const o = cardLang.open;
 	if (!o) return;
-	cardLang.choices = { ...cardLang.choices, [choiceKey(o.kind, o.t.id)]: o.draft };
-	saveChoices(cardLang.choices);
+	lib.choices = storeChoice(lib.choices, { kind: o.kind, id: o.t.id }, "title", o.draft);
 	cardLang.open = null;
 }
 
@@ -174,7 +164,7 @@ export function playLabel(kind: Kind, t: Title) {
 }
 
 export function langButton(kind: Kind, t: Title) {
-	const own = cardLang.choices[choiceKey(kind, t.id)];
+	const own = lib.choices[choiceKey(kind, t.id)];
 	return {
 		own: !!own,
 		label: own

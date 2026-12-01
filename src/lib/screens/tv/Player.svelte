@@ -1,5 +1,5 @@
 <script lang="ts">
-import { choiceFor, type Choice } from "#lib/core/playback/choice.ts";
+import { choiceFor, type Choice, type Ref } from "#lib/core/playback/choice.ts";
 import { episodesOf, stillPos } from "#lib/core/format.ts";
 import type { Kind, Title } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
@@ -14,6 +14,7 @@ type Play = {
 	key: string;
 	anime: boolean;
 	choice: Choice | null;
+	choiceRef: Ref;
 	mediaId: string;
 	titleName: string;
 	heading: string;
@@ -61,6 +62,7 @@ async function load(k: Kind, i: number, ep: number | null, wantsResume: boolean)
 		mediaId: e.media_file_id,
 		titleName: t.title,
 		anime: isAnime(t),
+		choiceRef: { kind: "series", id: i, season: e.season, episode: e.number },
 		choice: choiceFor({ kind: "series", id: i, season: e.season, episode: e.number }),
 		heading: e.title,
 		eyebrow: `${t.title} · S${e.season} E${e.number}`,
@@ -110,6 +112,7 @@ async function movie(t: Title, start: number): Promise<Play> {
 		mediaId,
 		titleName: t.title,
 		anime: isAnime(t),
+		choiceRef: { kind: "movies", id: t.id },
 		choice: choiceFor({ kind: "movies", id: t.id }),
 		heading: t.title,
 		eyebrow: `${t.year} · ${g}`,

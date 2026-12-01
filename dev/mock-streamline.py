@@ -199,6 +199,7 @@ ACCESS = {}
 BROWSERS = {}
 REFRESH = {}
 WATCH = {}
+LANG_CHOICES = {}
 WATCHED_AT = 0.9
 DOWNLOADS = {}
 DOWNLOAD_QUALITIES = {
@@ -1834,6 +1835,8 @@ class Handler(BaseHTTPRequestHandler):
                 if found
                 else self.reply(404, {"error": {"code": "not_found"}})
             )
+        if self.path == "/extensions/player/langchoices":
+            return self.reply(200, {"items": [{"key": k, **c} for k, c in LANG_CHOICES.items()]})
         if self.path == "/extensions/player/watchstate":
             return self.reply(
                 200, {"items": sorted(WATCH.values(), key=lambda w: w["updated_at"], reverse=True)}
@@ -2136,6 +2139,17 @@ class Handler(BaseHTTPRequestHandler):
                 )
             PICTURE.update(data=data, type=kind)
             return self.reply(204)
+        m = re.fullmatch(
+            r"/extensions/player/langchoices/((?:movies|series)(?::\d+){1,3})", self.path
+        )
+        if m:
+            b = self.body()
+            if not isinstance(b.get("audio"), str) or not b.get("subs"):
+                return self.reply(400, {"error": {"code": "invalid_request"}})
+            for k in [k for k in LANG_CHOICES if k.startswith(m[1] + ":")]:
+                del LANG_CHOICES[k]
+            LANG_CHOICES[m[1]] = {"audio": b["audio"], "subs": b["subs"]}
+            return self.reply(200, {"key": m[1], **LANG_CHOICES[m[1]]})
         m = re.fullmatch(r"/extensions/player/watchstate/(.+)", self.path)
         if not m or m[1] not in MEDIA:
             return self.reply(404, {"error": {"code": "not_found"}})

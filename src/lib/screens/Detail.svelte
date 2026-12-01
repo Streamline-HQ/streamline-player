@@ -41,16 +41,13 @@ import { entry } from "#lib/core/downloads.svelte.ts";
 import { applyWatch, lib, loadLibrary } from "#lib/core/library.svelte.ts";
 import { autoCap, PRESETS, presetOf, rememberedThroughput } from "#lib/core/playback/auto.ts";
 import {
-	applyChoice,
 	audioLanguages,
 	type Choice,
-	type Choices,
 	defaultChoice,
 	effectiveChoice,
-	loadChoices,
 	type Ref,
 	type Scope,
-	saveChoices,
+	storeChoice,
 	subtitleLanguages,
 } from "#lib/core/playback/choice.ts";
 import {
@@ -135,7 +132,6 @@ let playback = $state.raw<Decision | null>(null);
 let bitRate = $state(0);
 let device = $state("");
 let tracks = $state.raw<Tracks | null>(null);
-let choices = $state<Choices>(loadChoices());
 
 afterNavigate((nav) => {
 	const { from, to } = nav;
@@ -384,7 +380,7 @@ const base = $derived<Choice>(
 			})
 		: { audio: "", subs: "forced" },
 );
-const choiceAt = (s?: number, e?: number) => effectiveChoice(choices, refOf(s, e)) ?? base;
+const choiceAt = (s?: number, e?: number) => effectiveChoice(lib.choices, refOf(s, e)) ?? base;
 const subsShort = (c: Choice) =>
 	c.subs === "off"
 		? i18n.detail_subs_none()
@@ -395,8 +391,8 @@ const audioShort = (c: Choice) => (c.audio ? languageNamed(c.audio, tracks?.audi
 
 const heroLang = $derived(
 	i18n.detail_lang_label({
-		audio: audioShort(effectiveChoice(choices, refOf()) ?? base),
-		subs: subsShort(effectiveChoice(choices, refOf()) ?? base),
+		audio: audioShort(effectiveChoice(lib.choices, refOf()) ?? base),
+		subs: subsShort(effectiveChoice(lib.choices, refOf()) ?? base),
 	}),
 );
 const seasonLang = $derived(
@@ -427,9 +423,9 @@ const episodes = $derived<Ep[]>(
 		const state = episodeState(e, lib.watch);
 		const w = lib.watch.find((x) => x.media_id === e.media_file_id);
 		const isNew = e.has_file && arrived.has(`${season}:${e.number}`);
-		const own = effectiveChoice(choices, refOf(season, e.number));
+		const own = effectiveChoice(lib.choices, refOf(season, e.number));
 		const c = own ?? choiceAt(season);
-		const exact = !!choices[`series:${id}:${season}:${e.number}`];
+		const exact = !!lib.choices[`series:${id}:${season}:${e.number}`];
 		return {
 			key: String(e.id),
 			num: epLabel(e.number),
@@ -668,7 +664,7 @@ const shownLang = $derived(lang ?? lastLang);
 function openLang(scope: Scope, el: HTMLElement, ep: number | null) {
 	if (lang && lang.scope === scope && lang.ep === ep) return closeLang();
 	const s = scope === "title" ? undefined : season;
-	const draft = { ...(effectiveChoice(choices, refOf(s, ep ?? undefined)) ?? base) };
+	const draft = { ...(effectiveChoice(lib.choices, refOf(s, ep ?? undefined)) ?? base) };
 	let x = 0;
 	let y = BAR;
 	let up = false;
@@ -703,8 +699,7 @@ function pick(patch: Partial<Choice>) {
 function applyLang() {
 	if (!lang) return;
 	const ref = refOf(lang.scope === "title" ? undefined : season, lang.ep ?? undefined);
-	choices = applyChoice(choices, ref, lang.scope, lang.draft);
-	saveChoices(choices);
+	lib.choices = storeChoice(lib.choices, ref, lang.scope, lang.draft);
 	closeLang();
 }
 
