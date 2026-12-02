@@ -2,8 +2,10 @@
 import { deepStrictEqual as same, strictEqual as eq, ok } from "node:assert";
 import { buildCaps, type Probe } from "../src/lib/platform/browser-caps.ts";
 
+// A type is supported when each of its codecs is: muxed audio needs its video codec too.
+const codecsOf = (t: string) => /codecs="([^"]*)"/.exec(t)?.[1]?.split(",") ?? [t];
 const probe = (types: string[], over: Partial<Probe> = {}): Probe => ({
-	supported: (t) => types.some((x) => t.includes(x)),
+	supported: (t) => codecsOf(t).every((c) => types.some((x) => c.includes(x))),
 	decodes: async () => true,
 	hdrDisplay: false,
 	...over,
@@ -29,6 +31,21 @@ eq(firefox.video[0]?.max_level, 52);
 eq(firefox.video[0]?.max_width, 3840);
 eq(firefox.video[0]?.max_fps, 60);
 same(firefox.audio.codecs, ["aac", "opus"]);
+
+// Audio is muxed beside video: webOS 22 takes AC-3 in audio/mp4 alone, not in video/mp4, so it
+// must not be reported, or the server copies a track the TV cannot play.
+const webos = await buildCaps(
+	probe(["avc1.6400", "mp4a.40.2", "ac-3", "ec-3"], {
+		supported: (t) =>
+			!(t.startsWith("video/") && /ac-3|ec-3/.test(t)) &&
+			codecsOf(t).every((c) =>
+				["avc1.6400", "mp4a.40.2", "ac-3", "ec-3"].some((x) => c.includes(x)),
+			),
+	}),
+);
+same(webos.audio.codecs, ["aac"]);
+// Without the video codec beside it, no audio codec can be delivered.
+same((await buildCaps(probe(["mp4a.40.2"]))).audio.codecs, []);
 
 // The highest level the browser accepts, not the highest in the table.
 const capped = await buildCaps(

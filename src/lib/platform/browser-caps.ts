@@ -82,14 +82,19 @@ const SIZES: [number, number][] = [
 	[1280, 720],
 ];
 
+// The engine muxes audio into the video stream (one EXT-X-STREAM-INF, no EXT-X-MEDIA), so an audio
+// codec counts only where the browser takes it beside video, here H.264 High 4.0, which every
+// target decodes. webOS 22 plays AC-3 in audio/mp4 alone and refuses it in video/mp4: a copied
+// AC-3 track then fails at addSourceBuffer (Shaka 3015).
+const muxed = (codec: string) => mp4(`avc1.640028,${codec}`);
 const AUDIO: Record<string, string> = {
-	aac: 'audio/mp4; codecs="mp4a.40.2"',
-	mp3: 'audio/mp4; codecs="mp4a.6B"',
-	ac3: 'audio/mp4; codecs="ac-3"',
-	eac3: 'audio/mp4; codecs="ec-3"',
-	opus: 'audio/mp4; codecs="opus"',
-	flac: 'audio/mp4; codecs="flac"',
-	vorbis: 'audio/webm; codecs="vorbis"',
+	aac: muxed("mp4a.40.2"),
+	mp3: muxed("mp4a.6B"),
+	ac3: muxed("ac-3"),
+	eac3: muxed("ec-3"),
+	opus: muxed("opus"),
+	flac: muxed("flac"),
+	vorbis: 'video/webm; codecs="vp09.00.40.08,vorbis"',
 };
 
 const DOLBY_VISION: [number, string][] = [
