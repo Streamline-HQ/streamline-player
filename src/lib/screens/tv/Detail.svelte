@@ -1,6 +1,6 @@
 <script lang="ts">
 import { m as i18n } from "#lib/paraglide/messages.js";
-import { goto } from "#lib/ui/nav.ts";
+import { appQuery, goto } from "#lib/ui/nav.ts";
 import { page } from "$app/state";
 import { autoCap, PRESETS, presetOf, rememberedThroughput } from "#lib/core/playback/auto.ts";
 import { newEpisodes } from "#lib/core/detail.ts";
@@ -58,7 +58,7 @@ const PLAIN = {
 	audio_transcode: i18n.detail_audio_converted(),
 	transcode: i18n.detail_converted(),
 };
-const seasonParam = $derived(Number(page.url.searchParams.get("s")) || null);
+const seasonParam = $derived(Number(appQuery(page.url).get("s")) || null);
 let loadId = 0;
 
 $effect(() => {

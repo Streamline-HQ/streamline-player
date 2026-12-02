@@ -17,4 +17,16 @@ export const appPath = () => {
 		: pathname;
 };
 
+/**
+ * A route's query, as `appPath` is its path. Under hash routing it lives in the hash
+ * (`#/player/series/3?ep=7`), and Kit leaves `url.search` empty. Takes `page.url`, so a
+ * `$derived` reading it follows navigations.
+ */
+type Query = Pick<URLSearchParams, "get" | "getAll" | "has">;
+export const appQuery = (url: { hash: string; searchParams: Query }): Query => {
+	if (prefix() !== "#") return url.searchParams;
+	const query = url.hash.split("#")[1]?.split("?")[1] ?? "";
+	return new URLSearchParams(query);
+};
+
 export const staticUrl = (file: Parameters<typeof asset>[0]) => asset(file);

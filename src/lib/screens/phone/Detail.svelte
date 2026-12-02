@@ -48,7 +48,7 @@ import Button from "#lib/ui/Button.svelte";
 import { downloadWords } from "#lib/ui/download-words.ts";
 import EmptyState from "#lib/ui/EmptyState.svelte";
 import Icon from "#lib/ui/Icon.svelte";
-import { goto } from "#lib/ui/nav.ts";
+import { appQuery, goto } from "#lib/ui/nav.ts";
 import NotFound from "#lib/ui/NotFound.svelte";
 import WatchGlyph from "#lib/ui/WatchGlyph.svelte";
 import WatchMarks from "#lib/ui/WatchMarks.svelte";
@@ -105,7 +105,7 @@ afterNavigate((nav) => {
 const ready = $derived(lib.loaded || lib.error !== null);
 const series = $derived(kind === "series");
 const primary = $derived(t ? primaryAction(t, kind, lib.watch) : null);
-const asked = $derived(Number(page.url.searchParams.get("s")) || null);
+const asked = $derived(Number(appQuery(page.url).get("s")) || null);
 const season = $derived(
 	asked && t?.seasons?.some((s) => s.number === asked) ? asked : (locked ?? 1),
 );
