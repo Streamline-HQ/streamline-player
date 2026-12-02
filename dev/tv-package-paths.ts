@@ -13,4 +13,11 @@ for (const [, body = ""] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
 	html = html.replace(body, relative).replace(sha(body), sha(relative));
 }
 html = html.replace(/\b(src|href)="\/(?!\/)/g, '$1="./');
+// webOS gives a packaged app an origin of its own (file://<app id>-webos) that no file:// URL
+// matches: 'self' refuses every chunk and stylesheet, and the screen stays black. `file:` admits
+// the install folder's.
+html = html.replace(
+	/(<meta http-equiv="content-security-policy" content=")([^"]*)/,
+	(_: string, tag: string, policy: string) => tag + policy.replaceAll("'self'", "'self' file:"),
+);
 writeFileSync(FILE, html);
