@@ -502,10 +502,12 @@ fn transcode_video(
         (width, height, sar) = av1_unpadded(width, height, cap.max_width);
     }
 
-    // A probe can report no bitrate, and a target of 0 is not an encode.
-    let source = match a.bit_rate {
-        0 => MAX_TRANSCODE_BITRATE,
-        known => known,
+    // The video's own rate: the container's counts every audio track too. A probe can report no
+    // bitrate, and a target of 0 is not an encode.
+    let source = match (v.bit_rate, a.bit_rate) {
+        (0, 0) => MAX_TRANSCODE_BITRATE,
+        (0, total) => total,
+        (video, _) => video,
     };
     // Above 1 when an anamorphic source is squared up: those pixels carry no new detail.
     let pixels = (f64::from(width) * f64::from(height)
@@ -901,6 +903,7 @@ mod tests {
     ) -> u64 {
         let mut a = fixture("hevc444");
         a.bit_rate = bit_rate;
+        a.video[0].bit_rate = 0;
         a.video[0].width = width;
         a.video[0].height = height;
         let cap = VideoCap {
@@ -961,6 +964,30 @@ mod tests {
     }
 
     #[test]
+    fn transcode_bitrate_follows_the_video_not_the_container() {
+        let mut a = fixture("hevc444");
+        a.bit_rate = 9_412_081;
+        a.video[0].bit_rate = 5_100_000;
+        a.video[0].width = 1920;
+        a.video[0].height = 1080;
+        let c = caps(vec![vcap("hevc", &[])], &[], &["aac"], &["mkv"]);
+        let p = SessionParams {
+            max_bitrate: Some(4_000_000),
+            max_height: Some(720),
+            ..Default::default()
+        };
+        match plan(&c, &a, &p).video {
+            VideoAction::Transcode {
+                bitrate, height, ..
+            } => {
+                assert_eq!(height, 720);
+                assert_eq!(bitrate, 5_100_000 * 4 / 9);
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
     fn transcode_bitrate_never_exceeds_the_source_or_the_cap() {
         assert_eq!(
             target_bitrate(FHD, 5_000_000, Some(20_000_000), "hevc", UHD),
@@ -1006,7 +1033,7 @@ mod tests {
     #[test]
     fn anamorphic_upscale_stays_at_the_source_bitrate() {
         let mut a = fixture("hevc444");
-        a.bit_rate = 2_000_000;
+        a.video[0].bit_rate = 2_000_000;
         a.video[0].width = 720;
         a.video[0].height = 576;
         a.video[0].sar = (64, 45);

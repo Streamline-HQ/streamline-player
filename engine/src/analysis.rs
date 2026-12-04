@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const ANALYSIS_VERSION: u32 = 3;
+pub const ANALYSIS_VERSION: u32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
@@ -100,6 +100,10 @@ pub struct VideoStream {
     /// ffprobe's has_b_frames: the stream reorders frames, which moves an input seek (see playlist::seek_time).
     #[serde(default)]
     pub b_frames: u32,
+    /// Bit/s of this stream alone: its own rate when the file reports one, else the container's
+    /// less every other stream's known rate. 0 when unknown.
+    #[serde(default)]
+    pub bit_rate: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -202,6 +206,19 @@ fn tag(stream: &Value, name: &str) -> String {
     text(&stream["tags"][name])
 }
 
+/// A stream's bit/s: ffprobe's own figure, or the statistics tag mkvmerge writes (`BPS`, or
+/// `BPS-eng` from older versions), since Matroska streams carry no rate otherwise.
+fn stream_rate(stream: &Value) -> Option<u64> {
+    [
+        &stream["bit_rate"],
+        &stream["tags"]["BPS"],
+        &stream["tags"]["BPS-eng"],
+    ]
+    .into_iter()
+    .find_map(|v| num(v).filter(|r| *r > 0.0))
+    .map(|r| r as u64)
+}
+
 fn bit_depth(stream: &Value) -> u8 {
     if let Some(d) = int(&stream["bits_per_raw_sample"]).filter(|d| *d > 0) {
         return d as u8;
@@ -283,6 +300,7 @@ fn video_stream(s: &Value, first_frame: &Value) -> VideoStream {
         }),
         hdr10plus,
         b_frames: int(&s["has_b_frames"]).unwrap_or(0).max(0) as u32,
+        bit_rate: stream_rate(s).unwrap_or(0),
     }
 }
 
@@ -371,6 +389,17 @@ pub fn parse(
             }),
             _ => {}
         }
+    }
+    // The container's rate counts every track: a lossless audio one can double it.
+    if let [v] = a.video.as_mut_slice()
+        && v.bit_rate == 0
+    {
+        let others: u64 = streams
+            .iter()
+            .filter(|s| s["codec_type"].as_str() != Some("video"))
+            .filter_map(stream_rate)
+            .sum();
+        v.bit_rate = a.bit_rate.saturating_sub(others);
     }
     for c in probe["chapters"].as_array().into_iter().flatten() {
         a.chapters.push(Chapter {
@@ -805,8 +834,8 @@ mod tests {
 
     #[test]
     fn analysis_ignores_unknown_field() {
-        let a: Analysis = serde_json::from_str(r#"{"version": 3, "foo": 1, "video": []}"#).unwrap();
-        assert_eq!(a.version, 3);
+        let a: Analysis = serde_json::from_str(r#"{"version": 4, "foo": 1, "video": []}"#).unwrap();
+        assert_eq!(a.version, 4);
         assert!(is_current(&a));
         assert!(!is_current(&Analysis::default()));
     }
@@ -832,6 +861,34 @@ mod tests {
         // Cover art: one packet, the audio is the content.
         assert_eq!(parsed("0", "0.0,K__\n"), 25.04);
         assert_eq!(parsed("0", ""), 25.04);
+    }
+
+    #[test]
+    fn video_rate_leaves_out_the_other_tracks() {
+        let probe = |video: Value| {
+            serde_json::json!({
+                "format": { "duration": "10", "bit_rate": "9412081", "format_name": "matroska,webm" },
+                "streams": [
+                    video,
+                    { "index": 1, "codec_type": "audio", "codec_name": "truehd" },
+                    { "index": 2, "codec_type": "audio", "codec_name": "ac3", "bit_rate": "640000" },
+                    { "index": 3, "codec_type": "subtitle", "codec_name": "subrip", "tags": { "BPS": "81" } }
+                ]
+            })
+        };
+        let rate = |video| parse(&probe(video), &Value::Null, "").unwrap().video[0].bit_rate;
+        let bare = serde_json::json!({ "index": 0, "codec_type": "video", "codec_name": "hevc" });
+        // An unreported TrueHD track stays in the remainder.
+        assert_eq!(rate(bare), 9_412_081 - 640_000 - 81);
+        let tagged = serde_json::json!({
+            "index": 0, "codec_type": "video", "codec_name": "hevc", "tags": { "BPS-eng": "5100000" }
+        });
+        assert_eq!(rate(tagged), 5_100_000);
+        let own = serde_json::json!({
+            "index": 0, "codec_type": "video", "codec_name": "hevc", "bit_rate": "4800000",
+            "tags": { "BPS": "5100000" }
+        });
+        assert_eq!(rate(own), 4_800_000);
     }
 
     #[test]
