@@ -793,6 +793,7 @@ mod tests {
         &args[i + 1]
     }
 
+    const SDR_TAGS: &str = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
     const PLACEBO_SDR: &str = "hwmap=derive_device=vulkan,libplacebo=w=1920:h=1080:format=nv12:colorspace=bt709:color_primaries=bt709:color_trc=bt709:tonemapping=bt.2390:apply_dolbyvision=1,hwmap=derive_device=vaapi:reverse=1";
 
     #[test]
@@ -1032,7 +1033,7 @@ mod tests {
                 "-ss"
             ]
         ));
-        assert_eq!(value_of(&args, "-vf"), PLACEBO_SDR);
+        assert_eq!(value_of(&args, "-vf"), format!("{PLACEBO_SDR},{SDR_TAGS}"));
         assert!(contains_seq(
             &args,
             &["-c:v", "hevc_vaapi", "-b:v", "8000000"]
@@ -1116,7 +1117,9 @@ mod tests {
         let vf = value_of(&args, "-vf");
         assert_eq!(
             vf,
-            "scale_vaapi=w=1920:h=1080,hwdownload,format=p010le,libplacebo=w=1920:h=1080:format=nv12:colorspace=bt709:color_primaries=bt709:color_trc=bt709:tonemapping=bt.2390:apply_dolbyvision=1,format=nv12,hwupload"
+            format!(
+                "scale_vaapi=w=1920:h=1080,hwdownload,format=p010le,libplacebo=w=1920:h=1080:format=nv12:colorspace=bt709:color_primaries=bt709:color_trc=bt709:tonemapping=bt.2390:apply_dolbyvision=1,format=nv12,hwupload,{SDR_TAGS}"
+            )
         );
     }
 
@@ -1131,7 +1134,7 @@ mod tests {
         assert!(vf.starts_with(
             "scale_vaapi=w=1920:h=1080,hwdownload,format=p010le,format=p010le,zscale="
         ));
-        assert!(vf.ends_with("format=nv12,format=nv12,hwupload"));
+        assert!(vf.ends_with(&format!("format=nv12,format=nv12,hwupload,{SDR_TAGS}")));
         assert!(contains_seq(
             &args,
             &[
@@ -1191,8 +1194,33 @@ mod tests {
         let args = run(&p, &hw(Backend::Vaapi, true), 0, 0.0);
         assert_eq!(
             value_of(&args, "-vf"),
-            "scale_vaapi=w=1920:h=1080:format=nv12"
+            format!("scale_vaapi=w=1920:h=1080:format=nv12,{SDR_TAGS}")
         );
+    }
+
+    #[test]
+    fn gpu_chain_carries_the_encoder_colors() {
+        let p = plan(
+            transcode(VideoCodec::Hevc, HdrOut::Keep(Hdr::Hdr10), false),
+            AudioAction::Copy,
+        );
+        let args = run(&p, &hw(Backend::Vaapi, false), 0, 0.0);
+        assert!(value_of(&args, "-vf").ends_with(
+            ",setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc"
+        ));
+        assert!(contains_seq(
+            &args,
+            &[
+                "-color_primaries",
+                "bt2020",
+                "-color_trc",
+                "smpte2084",
+                "-colorspace",
+                "bt2020nc"
+            ]
+        ));
+        let cpu = run(&p, &hw(Backend::Cpu, false), 0, 0.0);
+        assert!(!value_of(&cpu, "-vf").contains("setparams"));
     }
 
     #[test]
@@ -1217,7 +1245,7 @@ mod tests {
         assert!(
             value_of(&gpu, "-vf").starts_with("hwdownload,format=p010le,bwdif=mode=send_frame,")
         );
-        assert!(value_of(&gpu, "-vf").ends_with("format=nv12,hwupload"));
+        assert!(value_of(&gpu, "-vf").ends_with(&format!("format=nv12,hwupload,{SDR_TAGS}")));
     }
 
     #[test]
@@ -1232,7 +1260,7 @@ mod tests {
         assert!(!args.contains(&"-vf".to_owned()));
         assert_eq!(
             value_of(&args, "-filter_complex"),
-            "[0:0][0:3]overlay,scale=1920:1080,format=nv12,hwupload[v]"
+            format!("[0:0][0:3]overlay,scale=1920:1080,format=nv12,hwupload,{SDR_TAGS}[v]")
         );
         assert!(contains_seq(&args, &["-map", "[v]", "-map", "0:1"]));
         assert!(contains_seq(
