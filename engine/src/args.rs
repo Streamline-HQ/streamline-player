@@ -154,6 +154,15 @@ fn keeps_hdr(out: HdrOut) -> bool {
     matches!(out, HdrOut::Keep(Hdr::Hdr10 | Hdr::Hlg))
 }
 
+/// The primaries, transfer and matrix the encoder is told to write.
+fn output_colors(out: HdrOut) -> (&'static str, &'static str, &'static str) {
+    match out {
+        HdrOut::Keep(Hdr::Hdr10) => ("bt2020", "smpte2084", "bt2020nc"),
+        HdrOut::Keep(Hdr::Hlg) => ("bt2020", "arib-std-b67", "bt2020nc"),
+        _ => ("bt709", "bt709", "bt709"),
+    }
+}
+
 fn libplacebo(w: u32, h: u32, out: HdrOut, derive: &str) -> String {
     format!(
         "hwmap=derive_device=vulkan,{},hwmap=derive_device={derive}:reverse=1",
@@ -281,6 +290,14 @@ fn pipeline(plan: &Plan, a: &Analysis, hw: &Hw) -> Pipeline {
         // The default max of 100 rounds 134/135 to 99/100.
         rest.push(format!("setsar={}/{}:max=1000", sar.0, sar.1));
     }
+    if on_gpu || has_upload(b) {
+        // The encoder is told these colors; frames tagged otherwise (an untagged source, say)
+        // make ffmpeg insert a software colorspace conversion, which cannot take GPU frames.
+        let (prim, trc, space) = output_colors(hdr_out);
+        rest.push(format!(
+            "setparams=color_primaries={prim}:color_trc={trc}:colorspace={space}"
+        ));
+    }
     let uploads = has_upload(b) && rest.iter().chain(&head).any(|f| f.contains("hwupload"));
     let init = if uploads {
         b.init_device_args(&hw.device)
@@ -406,39 +423,21 @@ fn video_transcode_args(args: &mut Vec<String>, plan: &Plan, hw: &Hw, p: &Pipeli
         }
     }
     let keep = keeps_hdr(hdr_out);
-    if keep {
-        if codec == VideoCodec::Hevc {
-            push(args, &["-profile:v", "main10"]);
-        }
-        let trc = if hdr_out == HdrOut::Keep(Hdr::Hlg) {
-            "arib-std-b67"
-        } else {
-            "smpte2084"
-        };
-        push(
-            args,
-            &[
-                "-color_primaries",
-                "bt2020",
-                "-color_trc",
-                trc,
-                "-colorspace",
-                "bt2020nc",
-            ],
-        );
-    } else {
-        push(
-            args,
-            &[
-                "-color_primaries",
-                "bt709",
-                "-color_trc",
-                "bt709",
-                "-colorspace",
-                "bt709",
-            ],
-        );
+    if keep && codec == VideoCodec::Hevc {
+        push(args, &["-profile:v", "main10"]);
     }
+    let (prim, trc, space) = output_colors(hdr_out);
+    push(
+        args,
+        &[
+            "-color_primaries",
+            prim,
+            "-color_trc",
+            trc,
+            "-colorspace",
+            space,
+        ],
+    );
     if matches!(b, Backend::Cpu | Backend::Videotoolbox) {
         let fmt = match (b, keep) {
             (Backend::Cpu, true) => "yuv420p10le",
