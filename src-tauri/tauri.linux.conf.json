@@ -12,5 +12,24 @@
         "decorations": false
       }
     ]
+  },
+  "bundle": {
+    "linux": {
+      "deb": {
+        "depends": [
+          "libqt6widgets6",
+          "libqt6dbus6",
+          "libqt6printsupport6",
+          "libqt6openglwidgets6",
+          "libqt6webenginewidgets6",
+          "libqt6webchannel6",
+          "qt6-wayland",
+          "libmpv2"
+        ]
+      },
+      "rpm": {
+        "depends": ["qt6-qtbase-gui", "qt6-qtwebengine", "qt6-qtwebchannel", "qt6-qtwayland", "mpv-libs"]
+      }
+    }
   }
 }
