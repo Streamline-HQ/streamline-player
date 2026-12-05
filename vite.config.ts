@@ -59,18 +59,21 @@ export default defineConfig({
 			isServer: "false",
 		}),
 		// Vite points at a built file with `import.meta.ROLLDOWN_FILE_URL_<id>`, resolved as the chunk
-		// renders. The TV packages' inline bundle is an iife, where Rolldown has already turned
-		// `import.meta` into `{}`, so nothing resolves it and every `?url` import and bundled worker is
-		// `undefined`. The page that inlines the bundle sits at the build's root: the file is resolved
-		// against it.
+		// renders. For the TV packages' inline bundle, an iife, Kit defines `import.meta` as `{}` before
+		// that, so nothing resolves it and every `?url` import and bundled worker is `undefined`. The
+		// page that inlines the bundle sits at the build's root: the file is resolved against it.
 		{
 			name: "iife-file-urls",
 			renderChunk(code: string, _chunk: unknown, opts: { format: string }) {
 				if (opts.format !== "iife") return null;
+				// An id is letters, digits, `_` and `$`. Vite adds `_<24 hex digits>` for an import with a
+				// query or fragment to put back on the URL, which only Vite can read.
 				const next = code.replace(
-					/\{\}\.ROLLDOWN_FILE_URL_(\w+)/g,
-					(_: string, ref: string) =>
-						`new URL(${JSON.stringify(`./${this.getFileName(ref)}`)},document.baseURI).href`,
+					/\{\}\.ROLLDOWN_FILE_URL_([\w$]+?)(_[0-9a-f]{24})?(?![\w$])/g,
+					(_: string, ref: string, extra?: string) => {
+						if (extra) this.error(`iife-file-urls cannot keep the query or fragment of ${ref}`);
+						return `new URL(${JSON.stringify(`./${this.getFileName(ref)}`)},document.baseURI).href`;
+					},
 				);
 				return next === code ? null : { code: next, map: null };
 			},

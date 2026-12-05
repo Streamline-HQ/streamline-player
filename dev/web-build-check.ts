@@ -27,6 +27,11 @@ const tauri = files("build").filter(
 	(f) => /\.(html|js|css|json|map)$/.test(f) && readFileSync(f, "utf8").includes("__TAURI"),
 );
 eq(tauri.length, 0, `__TAURI found in ${tauri.join(", ")}`);
+// Vite's reference to a built file, where nothing resolved it: `undefined` when the page runs.
+const unresolved = files("build").filter(
+	(f) => /\.(html|js)$/.test(f) && readFileSync(f, "utf8").includes("ROLLDOWN_FILE_URL_"),
+);
+eq(unresolved.length, 0, `unresolved file URL in ${unresolved.join(", ")}`);
 
 // webOS 22 runs Chromium 87: none of these parse there, and a rule holding one is dropped whole.
 // Svelte's own `:where(.svelte-…)` gets a copy without it from dev/chromium87-css.ts.
