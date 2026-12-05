@@ -11,8 +11,8 @@ on:
 permissions: {}
 
 env:
-  # The `tauri` crate's version in src-tauri/Cargo.toml. Gradle runs
-  # `cargo tauri`, so the npm CLI would not do for Android.
+  # The devshell's cargo-tauri (nix/tools/tauri.nix). Gradle runs `cargo tauri`,
+  # so the npm CLI would not do for Android.
   TAURI_CLI_VERSION: 3.0.0-alpha.6
 
 jobs:

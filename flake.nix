@@ -92,6 +92,7 @@
           statix = pkgs.callPackage ./nix/tools/statix.nix { };
           deadnix = pkgs.callPackage ./nix/tools/deadnix.nix { };
           python3 = pkgs.callPackage ./nix/tools/python.nix { };
+          cargo-tauri = pkgs.callPackage ./nix/tools/tauri.nix { };
           desktop = import ./nix/packages/libs.nix { inherit pkgs lib; };
           mingwCc = pkgs.pkgsCross.mingwW64.stdenv.cc;
           mingwPthreads = pkgs.pkgsCross.mingwW64.windows.pthreads;
@@ -193,6 +194,7 @@
             streamline-player = pkgs.callPackage ./nix/packages/app.nix {
               inherit
                 rustPlatform
+                cargo-tauri
                 nodejs
                 pnpm
                 desktop
