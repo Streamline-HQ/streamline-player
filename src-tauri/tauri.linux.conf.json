@@ -12,8 +12,7 @@
         "decorations": false
       }
     ]
-  }
-,
+  },
   "bundle": {
     "linux": {
       "deb": {
