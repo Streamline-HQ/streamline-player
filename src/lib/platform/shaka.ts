@@ -1,6 +1,12 @@
 import type { PlayerCommand, PlayerEvent, Stats } from "#lib/core/playback/port.ts";
 import { isPhone } from "#lib/platform/form-factor.svelte.ts";
 import shaka from "shaka-player";
+// jassub finds its worker, its WebAssembly and its fallback font from `import.meta.url`, which the
+// TV packages' inline bundle has no value for: they are handed over as built files instead.
+import jassubFont from "jassub/dist/default.woff2?url";
+import jassubWasm from "jassub/dist/wasm/jassub-worker.wasm?url";
+import jassubModernWasm from "jassub/dist/wasm/jassub-worker-modern.wasm?url";
+import jassubWorker from "jassub/dist/worker/worker.js?worker&url";
 
 type Handler = (payload: never) => void;
 type Rect = { full?: boolean; x?: number; y?: number; width?: number; height?: number };
@@ -160,6 +166,10 @@ async function drawStyled(url: string, fonts: string[]) {
 		// The file's own fonts only: asking the browser for the viewer's installed fonts
 		// prompts for a permission, and looking them up online tells a third party what plays.
 		queryFonts: false,
+		workerUrl: jassubWorker,
+		wasmUrl: jassubWasm,
+		modernWasmUrl: jassubModernWasm,
+		availableFonts: { "liberation sans": jassubFont },
 	});
 	styled = drawn;
 	try {

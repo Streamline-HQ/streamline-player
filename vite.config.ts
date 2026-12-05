@@ -58,6 +58,23 @@ export default defineConfig({
 			strategy: ["localStorage", "preferredLanguage", "baseLocale"],
 			isServer: "false",
 		}),
+		// Vite points at a built file with `import.meta.ROLLDOWN_FILE_URL_<id>`, resolved as the chunk
+		// renders. The TV packages' inline bundle is an iife, where Rolldown has already turned
+		// `import.meta` into `{}`, so nothing resolves it and every `?url` import and bundled worker is
+		// `undefined`. The page that inlines the bundle sits at the build's root: the file is resolved
+		// against it.
+		{
+			name: "iife-file-urls",
+			renderChunk(code: string, _chunk: unknown, opts: { format: string }) {
+				if (opts.format !== "iife") return null;
+				const next = code.replace(
+					/\{\}\.ROLLDOWN_FILE_URL_(\w+)/g,
+					(_: string, ref: string) =>
+						`new URL(${JSON.stringify(`./${this.getFileName(ref)}`)},document.baseURI).href`,
+				);
+				return next === code ? null : { code: next, map: null };
+			},
+		},
 		// Kit refuses page options under hash routing, where nothing renders on a server anyway:
 		// the root layout's `ssr = false` goes for the TV packages.
 		tvPackage && {
