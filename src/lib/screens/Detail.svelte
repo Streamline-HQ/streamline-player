@@ -80,7 +80,7 @@ import EmptyState from "#lib/ui/EmptyState.svelte";
 import EpisodeList, { type Ep } from "#lib/ui/EpisodeList.svelte";
 import Icon from "#lib/ui/Icon.svelte";
 import LanguagePopover from "#lib/ui/LanguagePopover.svelte";
-import { goto } from "#lib/ui/nav.ts";
+import { appQuery, goto } from "#lib/ui/nav.ts";
 import NotFound from "#lib/ui/NotFound.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
 import { useScroll } from "#lib/ui/scroll.ts";
@@ -152,7 +152,7 @@ afterNavigate((nav) => {
 const ready = $derived(lib.loaded || lib.error !== null);
 const series = $derived(kind === "series");
 const primary = $derived(t ? primaryAction(t, kind, lib.watch) : null);
-const asked = $derived(Number(page.url.searchParams.get("s")) || null);
+const asked = $derived(Number(appQuery(page.url).get("s")) || null);
 const season = $derived(
 	asked && t?.seasons?.some((s) => s.number === asked) ? asked : (locked ?? 1),
 );

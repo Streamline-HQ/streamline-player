@@ -89,6 +89,9 @@ export default defineConfig({
 			adapter: adapter({ fallback: "index.html" }),
 			paths: { base: (process.env.BASE_PATH ?? "") as "" | `/${string}` },
 			router: tvPackage ? { type: "hash" } : undefined,
+			// webOS 22's app manager serves file:// with no MIME type, so every module script and
+			// import() is refused: the whole app goes inline into index.html, where nothing is fetched.
+			output: tvPackage ? { bundleStrategy: "inline" } : undefined,
 			csp,
 		}),
 	],

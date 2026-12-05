@@ -1,5 +1,5 @@
 <script lang="ts">
-import { goto } from "#lib/ui/nav.ts";
+import { appQuery, goto } from "#lib/ui/nav.ts";
 import { page } from "$app/state";
 import { IS_WEB } from "#lib/platform/target.ts";
 import Approve from "#lib/screens/Approve.svelte";
@@ -11,5 +11,5 @@ onMount(() => {
 </script>
 
 {#if IS_WEB}
-	<Approve code={page.url.searchParams.get("code")} />
+	<Approve code={appQuery(page.url).get("code")} />
 {/if}

@@ -5,17 +5,19 @@ import { FORM_FACTOR } from "#lib/platform/target.ts";
 import Player from "#lib/screens/Player.svelte";
 import PhonePlayer from "#lib/screens/phone/Player.svelte";
 import TvPlayer from "#lib/screens/tv/Player.svelte";
+import { appQuery } from "#lib/ui/nav.ts";
 import { page } from "$app/state";
 
+const query = $derived(appQuery(page.url));
 const props = $derived({
 	kind: page.params.kind as Kind,
 	id: Number(page.params.id),
-	epId: Number(page.url.searchParams.get("ep")) || null,
-	resume: page.url.searchParams.has("resume"),
-	local: page.url.searchParams.has("local")
+	epId: Number(query.get("ep")) || null,
+	resume: query.has("resume"),
+	local: query.has("local")
 		? {
-				season: Number(page.url.searchParams.get("s")) || null,
-				episode: Number(page.url.searchParams.get("e")) || null,
+				season: Number(query.get("s")) || null,
+				episode: Number(query.get("e")) || null,
 			}
 		: null,
 });

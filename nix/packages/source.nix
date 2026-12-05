@@ -22,6 +22,7 @@ let
     ../../src
     ../../static
     ../../dev/auto-check.ts
+    ../../dev/chromium87-css.ts
     ../../dev/messages-check.ts
     ../../dev/shaka-caps-check.ts
     ../../dev/web-build-check.ts

@@ -1,14 +1,14 @@
 <script lang="ts">
-import { goto } from "#lib/ui/nav.ts";
+import { appQuery, goto } from "#lib/ui/nav.ts";
 import { page } from "$app/state";
 import { safeNext } from "#lib/core/auth.ts";
 import SignIn from "#lib/screens/SignIn.svelte";
 
-const next = $derived(safeNext(page.url.searchParams.get("next")));
+const next = $derived(safeNext(appQuery(page.url).get("next")));
 </script>
 
 <SignIn
 	{next}
-	failed={page.url.searchParams.get("error")}
+	failed={appQuery(page.url).get("error")}
 	done={() => goto(next, { replace: true })}
 />
