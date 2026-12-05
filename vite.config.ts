@@ -99,6 +99,9 @@ export default defineConfig({
 	// The oldest engine shipped to: webOS 22 TVs run Chromium 87.
 	build: { target: "chrome87", cssTarget: "chrome87" },
 	css: { postcss: { plugins: [chromium87] } },
+	// One script with no imports: the TV packages start jassub's worker as a classic one
+	// (src/lib/platform/shaka.ts).
+	worker: { format: "iife" },
 	clearScreen: false,
 	server: {
 		port: 1420,

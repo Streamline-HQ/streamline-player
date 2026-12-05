@@ -31,6 +31,7 @@ let styled: { destroy(): Promise<void>; timeOffset: number } | null = null;
 let styledCanvas: HTMLCanvasElement | null = null;
 let styledGeneration = 0;
 let subtitleOffset = 0;
+const fileCopies = new Map<string, Promise<string>>();
 
 function emit(event: PlayerEvent, payload: unknown) {
 	for (const cb of [...(listeners.get(event) ?? [])]) (cb as (p: unknown) => void)(payload);
@@ -134,19 +135,54 @@ async function dropStyled() {
 	await old?.destroy().catch(() => {});
 }
 
+// A blob: URL over a file of the app's, typed. The TV packages run from file://, and webOS 22
+// serves a file there with no MIME type: the worker would refuse to compile WebAssembly as it
+// streams in. XMLHttpRequest reads file: URLs where `fetch` takes them only if the engine was
+// built to. A copy is kept for the page's life: the worker fetches a font the first time a line
+// needs it.
+function fileCopy(url: string, type: string): Promise<string> {
+	let copy = fileCopies.get(url);
+	if (!copy) {
+		copy = new Promise<string>((resolve, reject) => {
+			const request = new XMLHttpRequest();
+			request.responseType = "arraybuffer";
+			request.onload = () =>
+				request.response
+					? resolve(URL.createObjectURL(new Blob([request.response], { type })))
+					: reject(new Error(`${url} is empty`));
+			request.onerror = () => reject(new Error(`cannot read ${url}`));
+			request.open("GET", url);
+			request.send();
+		});
+		copy.catch(() => fileCopies.delete(url));
+		fileCopies.set(url, copy);
+	}
+	return copy;
+}
+
+// jassub only starts a module worker, and a module script must come with a JavaScript MIME type.
+// Its worker is built as one script with no imports (vite.config.ts), so it runs as a classic
+// worker, which takes any type. It stays a file of its own: a worker from a blob: URL inherits
+// the page's CSP, which refuses WebAssembly before Chromium 97.
+function withClassicWorker<T>(make: () => T): T {
+	const ModuleWorker = globalThis.Worker;
+	globalThis.Worker = class extends ModuleWorker {
+		constructor(url: string | URL, options?: WorkerOptions) {
+			super(url, { ...options, type: "classic" });
+		}
+	};
+	try {
+		return make();
+	} finally {
+		globalThis.Worker = ModuleWorker;
+	}
+}
+
 /** Draws an ASS track over the picture with libass, as the file's author styled it. */
 async function drawStyled(url: string, fonts: string[]) {
 	await dropStyled();
 	const run = styledGeneration;
 	const { default: JASSUB } = await import("jassub");
-	if (run !== styledGeneration) return;
-	const el = element();
-	const canvas = document.createElement("canvas");
-	canvas.style.position = "absolute";
-	canvas.style.pointerEvents = "none";
-	canvas.style.zIndex = el.style.zIndex;
-	el.insertAdjacentElement("afterend", canvas);
-	styledCanvas = canvas;
 	// The constructor's probe compiles a module on the page, which the CSP refuses before
 	// Chromium 97 (webOS 22): it knows no 'wasm-unsafe-eval'. The probe keeps its SIMD answer
 	// even when that compile throws and skips itself next time; the worker, a script file of its
@@ -156,21 +192,37 @@ async function drawStyled(url: string, fonts: string[]) {
 	} catch {
 		// Left to the worker, as above.
 	}
-	const drawn = new JASSUB({
-		video: el,
-		canvas,
-		subUrl: url,
-		// The caller's list is reactive state, and a proxy cannot be posted to the worker.
-		fonts: [...fonts],
-		timeOffset: -subtitleOffset,
-		// The file's own fonts only: asking the browser for the viewer's installed fonts
-		// prompts for a permission, and looking them up online tells a third party what plays.
-		queryFonts: false,
-		workerUrl: jassubWorker,
-		wasmUrl: jassubWasm,
-		modernWasmUrl: jassubModernWasm,
-		availableFonts: { "liberation sans": jassubFont },
-	});
+	const fromFiles = location.protocol === "file:";
+	// jassub loads one of the two builds, by the probe's answer: only that one is copied.
+	const wasm = fromFiles
+		? await fileCopy(JASSUB._supportsSIMD ? jassubModernWasm : jassubWasm, "application/wasm")
+		: undefined;
+	const font = fromFiles ? await fileCopy(jassubFont, "font/woff2") : jassubFont;
+	if (run !== styledGeneration) return;
+	const el = element();
+	const canvas = document.createElement("canvas");
+	canvas.style.position = "absolute";
+	canvas.style.pointerEvents = "none";
+	canvas.style.zIndex = el.style.zIndex;
+	el.insertAdjacentElement("afterend", canvas);
+	styledCanvas = canvas;
+	const draw = () =>
+		new JASSUB({
+			video: el,
+			canvas,
+			subUrl: url,
+			// The caller's list is reactive state, and a proxy cannot be posted to the worker.
+			fonts: [...fonts],
+			timeOffset: -subtitleOffset,
+			// The file's own fonts only: asking the browser for the viewer's installed fonts
+			// prompts for a permission, and looking them up online tells a third party what plays.
+			queryFonts: false,
+			workerUrl: jassubWorker,
+			wasmUrl: wasm ?? jassubWasm,
+			modernWasmUrl: wasm ?? jassubModernWasm,
+			availableFonts: { "liberation sans": font },
+		});
+	const drawn = fromFiles ? withClassicWorker(draw) : draw();
 	styled = drawn;
 	try {
 		await drawn.ready;
