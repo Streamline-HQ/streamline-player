@@ -145,7 +145,7 @@
                 pkgs.ffmpeg-full
                 pkgs.dovi-tool
               ];
-              buildInputs = desktop.libs ++ desktop.gstPlugins;
+              buildInputs = old.buildInputs ++ desktop.libs ++ desktop.gstPlugins;
               buildPhase = ''
                 runHook preBuild
                 mkdir -p build
