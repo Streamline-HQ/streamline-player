@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::analysis::{Analysis, Hdr};
+use crate::analysis::{Analysis, Hdr, VideoStream};
 use crate::decision::{AudioAction, CopyTag, DvHandling, HdrOut, Plan, VideoAction, VideoCodec};
 use crate::hw::{Backend, Hw};
 use crate::playlist;
@@ -148,19 +148,69 @@ struct Pipeline {
     decode: Vec<String>,
     filter: Option<String>,
     burn_in: bool,
+    /// The primaries, transfer and matrix of the frames the filter hands the encoder.
+    colors: Colors,
 }
 
 fn keeps_hdr(out: HdrOut) -> bool {
     matches!(out, HdrOut::Keep(Hdr::Hdr10 | Hdr::Hlg))
 }
 
-/// The primaries, transfer and matrix the encoder is told to write.
-fn output_colors(out: HdrOut) -> (&'static str, &'static str, &'static str) {
+/// Primaries, transfer and matrix, as ffmpeg names them.
+type Colors = (&'static str, &'static str, &'static str);
+
+/// The colors a chain that converts ends in: BT.709 after a tonemap, BT.2020 when HDR is kept.
+fn output_colors(out: HdrOut) -> Colors {
     match out {
         HdrOut::Keep(Hdr::Hdr10) => ("bt2020", "smpte2084", "bt2020nc"),
         HdrOut::Keep(Hdr::Hlg) => ("bt2020", "arib-std-b67", "bt2020nc"),
         _ => ("bt709", "bt709", "bt709"),
     }
+}
+
+const SDR_PRIMARIES: &[&str] = &[
+    "bt709",
+    "bt470m",
+    "bt470bg",
+    "smpte170m",
+    "smpte240m",
+    "film",
+    "bt2020",
+    "smpte431",
+    "smpte432",
+];
+const SDR_TRANSFERS: &[&str] = &[
+    "bt709",
+    "bt470m",
+    "bt470bg",
+    "smpte170m",
+    "smpte240m",
+    "iec61966-2-1",
+    "bt2020-10",
+    "bt2020-12",
+];
+const SDR_MATRICES: &[&str] = &[
+    "bt709",
+    "fcc",
+    "bt470bg",
+    "smpte170m",
+    "smpte240m",
+    "bt2020nc",
+];
+
+/// The colors of an SDR source that is scaled and never converted: each tag the source carries
+/// (a DVD's BT.601, say), and BT.709 for one it lacks. Labelling a BT.601 picture BT.709 shifts
+/// its colors on every player that trusts the label.
+fn sdr_source_colors(v: Option<&VideoStream>) -> Colors {
+    let known = |tag: Option<&String>, names: &[&'static str]| {
+        tag.and_then(|t| names.iter().copied().find(|n| *n == t.as_str()))
+            .unwrap_or("bt709")
+    };
+    (
+        known(v.map(|v| &v.color_primaries), SDR_PRIMARIES),
+        known(v.map(|v| &v.color_transfer), SDR_TRANSFERS),
+        known(v.map(|v| &v.color_space), SDR_MATRICES),
+    )
 }
 
 fn libplacebo(w: u32, h: u32, out: HdrOut, derive: &str) -> String {
@@ -193,7 +243,15 @@ fn pipeline(plan: &Plan, a: &Analysis, hw: &Hw) -> Pipeline {
             decode: Vec::new(),
             filter: None,
             burn_in: false,
+            colors: output_colors(HdrOut::Keep(Hdr::Sdr)),
         };
+    };
+    let source = a.video.iter().find(|v| v.index == plan.video_index);
+    // An HDR source left without a tonemap is not an SDR picture: its tags stay out of the output.
+    let colors = if hdr_out == HdrOut::Keep(Hdr::Sdr) {
+        sdr_source_colors(source)
+    } else {
+        output_colors(hdr_out)
     };
     let hdr_out = if hdr_out == HdrOut::Tonemap && !hw.tonemap {
         HdrOut::Keep(Hdr::Sdr)
@@ -220,11 +278,7 @@ fn pipeline(plan: &Plan, a: &Analysis, hw: &Hw) -> Pipeline {
     }
 
     let mut on_gpu = decode.iter().any(|d| d == "-hwaccel_output_format");
-    let source_fmt = a
-        .video
-        .iter()
-        .find(|v| v.index == plan.video_index)
-        .map_or("nv12", |v| if v.bit_depth > 8 { "p010le" } else { "nv12" });
+    let source_fmt = source.map_or("nv12", |v| if v.bit_depth > 8 { "p010le" } else { "nv12" });
     let out_fmt = if keeps_hdr(hdr_out) { "p010le" } else { "nv12" };
 
     let mut head = Vec::new();
@@ -290,7 +344,7 @@ fn pipeline(plan: &Plan, a: &Analysis, hw: &Hw) -> Pipeline {
     // The encoder is told these colors. Frames tagged otherwise (an untagged source, say) make
     // ffmpeg convert them: in software that shifts the picture, and on the GPU the software
     // scaler it inserts cannot take the frames.
-    let (prim, trc, space) = output_colors(hdr_out);
+    let (prim, trc, space) = colors;
     rest.push(format!(
         "setparams=color_primaries={prim}:color_trc={trc}:colorspace={space}"
     ));
@@ -321,6 +375,7 @@ fn pipeline(plan: &Plan, a: &Analysis, hw: &Hw) -> Pipeline {
         decode,
         filter,
         burn_in: burn.is_some(),
+        colors,
     }
 }
 
@@ -422,7 +477,7 @@ fn video_transcode_args(args: &mut Vec<String>, plan: &Plan, hw: &Hw, p: &Pipeli
     if keep && codec == VideoCodec::Hevc {
         push(args, &["-profile:v", "main10"]);
     }
-    let (prim, trc, space) = output_colors(hdr_out);
+    let (prim, trc, space) = p.colors;
     push(
         args,
         &[
@@ -701,7 +756,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::analysis::{AudioStream, VideoStream};
+    use crate::analysis::AudioStream;
     use crate::decision::{EncoderSet, Mode};
 
     fn analysis(interlaced: bool) -> Analysis {
@@ -1251,6 +1306,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn sdr_colors(tags: [&str; 3], out: HdrOut, hw: &Hw) -> (String, Vec<String>) {
+        let mut a = analysis(false);
+        a.video[0].color_primaries = tags[0].into();
+        a.video[0].color_transfer = tags[1].into();
+        a.video[0].color_space = tags[2].into();
+        let p = plan(transcode(VideoCodec::Hevc, out, false), AudioAction::Copy);
+        (
+            video_filter(&p, &a, hw).unwrap(),
+            file_video_args(&p, &a, hw).encode,
+        )
+    }
+
+    #[test]
+    fn sdr_output_keeps_the_colors_the_source_is_tagged_with() {
+        for backend in [Backend::Vaapi, Backend::Cpu] {
+            let (vf, encode) = sdr_colors(
+                ["smpte170m", "smpte170m", "smpte170m"],
+                HdrOut::Keep(Hdr::Sdr),
+                &hw(backend, false),
+            );
+            assert!(vf.ends_with(
+                ",setparams=color_primaries=smpte170m:color_trc=smpte170m:colorspace=smpte170m"
+            ));
+            assert!(contains_seq(
+                &encode,
+                &[
+                    "-color_primaries",
+                    "smpte170m",
+                    "-color_trc",
+                    "smpte170m",
+                    "-colorspace",
+                    "smpte170m"
+                ]
+            ));
+        }
+        // A tag the source lacks, or one that is not an SDR YCbCr color, is BT.709.
+        let (vf, _) = sdr_colors(
+            ["", "smpte2084", "gbr"],
+            HdrOut::Keep(Hdr::Sdr),
+            &hw(Backend::Cpu, false),
+        );
+        assert!(vf.ends_with(&format!(",{SDR_TAGS}")));
+        let (vf, _) = sdr_colors(
+            ["bt470bg", "", "bt470bg"],
+            HdrOut::Keep(Hdr::Sdr),
+            &hw(Backend::Cpu, false),
+        );
+        assert!(
+            vf.ends_with(",setparams=color_primaries=bt470bg:color_trc=bt709:colorspace=bt470bg")
+        );
+    }
+
+    #[test]
+    fn converted_output_ignores_the_source_tags() {
+        let tags = ["bt2020", "smpte2084", "bt2020nc"];
+        let (vf, encode) = sdr_colors(tags, HdrOut::Tonemap, &hw(Backend::Cpu, false));
+        assert!(vf.ends_with(&format!(",{SDR_TAGS}")));
+        assert!(contains_seq(&encode, &["-colorspace", "bt709"]));
+        // Without a tonemap the picture is still not the source's.
+        let mut no_tonemap = hw(Backend::Cpu, false);
+        no_tonemap.tonemap = false;
+        let (vf, encode) = sdr_colors(tags, HdrOut::Tonemap, &no_tonemap);
+        assert!(vf.ends_with(&format!(",{SDR_TAGS}")));
+        assert!(contains_seq(&encode, &["-colorspace", "bt709"]));
     }
 
     #[test]

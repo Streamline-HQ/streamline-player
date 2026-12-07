@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const ANALYSIS_VERSION: u32 = 3;
+pub const ANALYSIS_VERSION: u32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
@@ -100,6 +100,14 @@ pub struct VideoStream {
     /// ffprobe's has_b_frames: the stream reorders frames, which moves an input seek (see playlist::seek_time).
     #[serde(default)]
     pub b_frames: u32,
+    /// The stream's color tags as ffprobe names them (`bt709`, `smpte170m`, …), empty when the
+    /// stream carries none.
+    #[serde(default)]
+    pub color_primaries: String,
+    #[serde(default)]
+    pub color_transfer: String,
+    #[serde(default)]
+    pub color_space: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -245,6 +253,14 @@ fn side_data<'a>(stream: &'a Value, kind: &str) -> Option<&'a Value> {
         .find(|s| s["side_data_type"].as_str() == Some(kind))
 }
 
+/// A color tag, empty for the names ffprobe gives a stream without one.
+fn color_tag(v: &Value) -> String {
+    match v.as_str() {
+        Some("unknown" | "unspecified" | "reserved") | None => String::new(),
+        Some(name) => name.to_owned(),
+    }
+}
+
 fn video_stream(s: &Value, first_frame: &Value) -> VideoStream {
     let hdr = match s["color_transfer"].as_str() {
         Some("smpte2084") => Hdr::Hdr10,
@@ -283,6 +299,9 @@ fn video_stream(s: &Value, first_frame: &Value) -> VideoStream {
         }),
         hdr10plus,
         b_frames: int(&s["has_b_frames"]).unwrap_or(0).max(0) as u32,
+        color_primaries: color_tag(&s["color_primaries"]),
+        color_transfer: color_tag(&s["color_transfer"]),
+        color_space: color_tag(&s["color_space"]),
     }
 }
 
@@ -805,8 +824,8 @@ mod tests {
 
     #[test]
     fn analysis_ignores_unknown_field() {
-        let a: Analysis = serde_json::from_str(r#"{"version": 3, "foo": 1, "video": []}"#).unwrap();
-        assert_eq!(a.version, 3);
+        let a: Analysis = serde_json::from_str(r#"{"version": 4, "foo": 1, "video": []}"#).unwrap();
+        assert_eq!(a.version, 4);
         assert!(is_current(&a));
         assert!(!is_current(&Analysis::default()));
     }
@@ -832,6 +851,23 @@ mod tests {
         // Cover art: one packet, the audio is the content.
         assert_eq!(parsed("0", "0.0,K__\n"), 25.04);
         assert_eq!(parsed("0", ""), 25.04);
+    }
+
+    #[test]
+    fn color_tags_are_kept_as_the_stream_names_them() {
+        let probe = serde_json::json!({
+            "format": { "duration": "10", "format_name": "matroska,webm" },
+            "streams": [
+                {
+                    "index": 0, "codec_type": "video", "codec_name": "mpeg2video",
+                    "color_space": "smpte170m", "color_transfer": "unknown"
+                }
+            ]
+        });
+        let v = &parse(&probe, &Value::Null, "").unwrap().video[0];
+        assert_eq!(v.color_space, "smpte170m");
+        assert_eq!(v.color_transfer, "");
+        assert_eq!(v.color_primaries, "");
     }
 
     #[test]
