@@ -6,6 +6,7 @@
   pnpmConfigHook,
   sqlite,
   pkg-config,
+  aws-lc,
   wrapGAppsHook3,
   nodejs,
   pnpm,
@@ -34,8 +35,9 @@ rustPlatform.buildRustPackage {
     wrapGAppsHook3
   ];
   # The same lists the devshell derives its environment from; wrapGAppsHook
-  # bakes the GStreamer plugins and GIO modules into the launcher.
-  buildInputs = desktop.libs ++ desktop.gstPlugins;
+  # bakes the GStreamer plugins and GIO modules into the launcher. aws-lc is
+  # what rustls' aws-lc-sys links (see engine.nix).
+  buildInputs = desktop.libs ++ desktop.gstPlugins ++ [ aws-lc ];
 
   # The workspace's tests run once, in checks.cargo-test, as `task test:rust` does.
   doCheck = false;
