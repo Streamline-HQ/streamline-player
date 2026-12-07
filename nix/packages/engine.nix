@@ -3,6 +3,8 @@
   callPackage,
   rustPlatform,
   symlinkJoin,
+  pkg-config,
+  aws-lc,
   ffmpeg-headless,
   dovi-tool,
   # Not named `ffmpeg`: callPackage would fill that from nixpkgs and this default would never
@@ -27,6 +29,10 @@ rustPlatform.buildRustPackage {
     "-p"
     "engine"
   ];
+  # nixpkgs' cargo setup hook exports AWS_LC_SYS_USE_SYSTEM=1, so rustls'
+  # aws-lc-sys links nixpkgs' aws-lc, found through pkg-config.
+  nativeBuildInputs = [ pkg-config ];
+  buildInputs = [ aws-lc ];
   # The workspace's tests run once, in checks.cargo-test, as `task test:rust` does.
   doCheck = false;
 
