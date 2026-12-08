@@ -88,6 +88,18 @@
 		},
 		{
 			"matchManagers": [
+				"gradle",
+				"gradle-wrapper"
+			],
+			"matchUpdateTypes": [
+				"minor",
+				"patch",
+				"digest"
+			],
+			"groupName": "android deps"
+		},
+		{
+			"matchManagers": [
 				"github-actions"
 			],
 			"matchUpdateTypes": [
