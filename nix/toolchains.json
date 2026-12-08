@@ -1,5 +1,10 @@
 {
   "dovi_tool": {},
   "node": {},
-  "pnpm": {}
+  "pnpm": {
+    "12.28.0": {
+      "x86_64-linux": "sha512-hzT0UVCGIcvN+1/kCLLmBXV0OU8xAtW7wCGEZYr+KHiotWBUIvxtLLxeuZ+lQ1RBdBxkeFn1DYSxRIR3B/PrJg==",
+      "aarch64-linux": "sha512-YFAAb/yB0g2xKskSnBZzL2Vp9FO8vH/VjPCEU+X0tGdcSIeSYC6E69/gtMUO6P0iC3tP1g5zgKw+IKR9VAO1bg=="
+    }
+  }
 }
