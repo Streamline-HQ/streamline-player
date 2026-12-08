@@ -14,10 +14,19 @@
 	"reviewers": [
 		"DataHearth"
 	],
+	"gitIgnoredAuthors": [
+		"41898282+github-actions[bot]@users.noreply.github.com"
+	],
+	"nix": {
+		"enabled": true,
+		"lockFileMaintenance": {
+			"enabled": true
+		}
+	},
 	"customManagers": [
 		{
 			"customType": "regex",
-			"description": "Node's version, from nodejs.org's release list: package.json's engines.node, one exact release. nix/tools/node.nix overrides nixpkgs' nodejs_NN onto it; renovate-pins.yaml derives the source hash.",
+			"description": "Node's version, from nodejs.org's release list: package.json's engines.node, one exact release. The node rule groups it with the web Dockerfile's node image, whose tag and digest the dockerfile manager moves. nix/tools/node.nix overrides nixpkgs' nodejs_NN onto it; renovate-pins.yaml derives the source hash.",
 			"managerFilePatterns": [
 				"/^package\\.json$/"
 			],
@@ -27,6 +36,31 @@
 			"depNameTemplate": "node",
 			"datasourceTemplate": "node-version",
 			"versioningTemplate": "node"
+		},
+		{
+			"customType": "regex",
+			"description": "pnpm in the web image: the Dockerfile's PNPM_VERSION, installed from npm since Node ships no corepack. The pnpm rule groups it with packageManager and pnpm/action-setup; renovate-pins.yaml checks it agrees with packageManager.",
+			"managerFilePatterns": [
+				"/^deploy/web\\.Dockerfile$/"
+			],
+			"matchStrings": [
+				"(?m)^ARG PNPM_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)$"
+			],
+			"depNameTemplate": "pnpm",
+			"datasourceTemplate": "npm"
+		},
+		{
+			"customType": "regex",
+			"description": "dovi_tool, from upstream's tags (its libdovi-* tags are another crate's): the engine Dockerfile's DOVI_TOOL_VERSION. nix/tools/dovi-tool.nix rebuilds nixpkgs' dovi-tool on it; renovate-pins.yaml derives the source and cargo vendor hashes.",
+			"managerFilePatterns": [
+				"/^deploy/engine\\.Dockerfile$/"
+			],
+			"matchStrings": [
+				"(?m)^ARG DOVI_TOOL_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)$"
+			],
+			"depNameTemplate": "quietvoid/dovi_tool",
+			"datasourceTemplate": "github-tags",
+			"extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)$"
 		}
 	],
 	"packageRules": [
@@ -73,6 +107,17 @@
 		},
 		{
 			"matchManagers": [
+				"dockerfile"
+			],
+			"matchUpdateTypes": [
+				"minor",
+				"patch",
+				"digest"
+			],
+			"groupName": "docker images"
+		},
+		{
+			"matchManagers": [
 				"helmv3",
 				"helm-values"
 			],
@@ -101,12 +146,14 @@
 		},
 		{
 			"matchManagers": [
-				"custom.regex"
+				"custom.regex",
+				"dockerfile"
 			],
 			"matchDepNames": [
 				"node"
 			],
-			"groupName": "node"
+			"groupName": "node",
+			"description": "One PR for Node: engines.node from nodejs.org and the web Dockerfile's image, tag and digest together. After the docker images group on purpose — the later rule wins."
 		},
 		{
 			"description": "The PR that moves the locked nixpkgs. It touches no toolchain version: nix/ overrides nixpkgs' package onto the declared patch while the two differ, and .github/workflows/renovate-pins.yaml drops the override's hashes from nix/toolchains.json once the lock catches up. After the major gate on purpose — the later rule wins.",
@@ -117,10 +164,11 @@
 			"dependencyDashboardApproval": false
 		},
 		{
-			"description": "pnpm: package.json's packageManager and the setup action in CI. Split, they would be two PRs for one upgrade.",
+			"description": "pnpm: package.json's packageManager, the setup action in CI and the web Dockerfile's PNPM_VERSION. Split, they would be three PRs for one upgrade.",
 			"matchManagers": [
 				"npm",
-				"github-actions"
+				"github-actions",
+				"custom.regex"
 			],
 			"matchDepNames": [
 				"pnpm",
@@ -132,7 +180,8 @@
 		{
 			"description": "The pnpm rule above lifts the dashboard gate for the whole group; a pnpm major is a new nixpkgs line (pnpm_NN) and has to wait for it.",
 			"matchManagers": [
-				"npm"
+				"npm",
+				"custom.regex"
 			],
 			"matchDepNames": [
 				"pnpm"
@@ -141,6 +190,29 @@
 				"major"
 			],
 			"dependencyDashboardApproval": true
+		},
+		{
+			"description": "One PR for Rust: rust-toolchain.toml's channel and the engine Dockerfile's image, tag and digest together. Nix takes the toolchain from rust-overlay; renovate-pins.yaml fails the branch while the locked overlay does not know the release, which the next nix inputs PR cures. After the docker images group on purpose — the later rule wins.",
+			"matchManagers": [
+				"rust-toolchain"
+			],
+			"groupName": "rust"
+		},
+		{
+			"matchManagers": [
+				"dockerfile"
+			],
+			"matchDepNames": [
+				"rust"
+			],
+			"groupName": "rust"
+		},
+		{
+			"description": "Python follows the locked nixpkgs, with no override (nix/tools/python.nix): renovate-pins.yaml writes .python-version on the nix inputs PR. Left on, pyenv would offer patches nixpkgs does not ship yet.",
+			"matchManagers": [
+				"pyenv"
+			],
+			"enabled": false
 		}
 	],
 	"vulnerabilityAlerts": {

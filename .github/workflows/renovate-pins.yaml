@@ -1,17 +1,24 @@
 name: Renovate pins
 
 # Upstream decides each toolchain's patch and nixpkgs decides which lines exist.
-# Renovate bumps every copy of a version itself (engines.node from nodejs.org, packageManager and pnpm/action-setup from the npm registry). What it cannot compute,
-# this job derives on renovate's own branch, before CI reads any of it:
+# Renovate bumps every copy of a version itself (engines.node and the web image's
+# node from nodejs.org and Docker Hub, packageManager, pnpm/action-setup and the
+# web image's PNPM_VERSION from the npm registry, rust-toolchain.toml and the
+# engine image's rust, the engine image's DOVI_TOOL_VERSION from upstream's
+# tags). What it cannot compute, this job derives on renovate's
+# own branch, before CI reads any of it:
 #
-#   1. a check that the locked nixpkgs has each declared line and that every
-#      copy agrees with its source
-#   2. nix/toolchains.json: the hashes nix/tools/{node,pnpm}.nix override nixpkgs' package with,
+#   1. a check that the locked nixpkgs has each declared line, that the locked
+#      rust-overlay knows the declared Rust, and that every copy agrees with
+#      its source
+#   2. nix/toolchains.json: the hashes nix/tools/{node,pnpm,dovi-tool}.nix override nixpkgs' package with,
 #      for every tool whose declared version differs from the locked one —
 #      rebuilt from scratch each run, so a lock that has caught up drops its
 #      entry
 #   3. web.pnpmDeps.hash, which follows pnpm-lock.yaml and the pnpm that lays
 #      out the store (so after step 2)
+#   4. .python-version, which nix/tools/python.nix holds to the locked nixpkgs'
+#      own patch: it moves with the lock and nothing else
 #
 # The push goes out under a GitHub App when one is configured (PINS_APP_CLIENT_ID
 # variable, PINS_APP_PRIVATE_KEY secret; an App with Contents: Read and write and
@@ -24,6 +31,10 @@ on:
       - flake.lock
       - package.json
       - pnpm-lock.yaml
+      - rust-toolchain.toml
+      - .python-version
+      - deploy/engine.Dockerfile
+      - deploy/web.Dockerfile
       - nix/packages/web.nix
       - nix/toolchains.json
 permissions:
@@ -68,6 +79,24 @@ jobs:
 
           node=$(jq -r '.engines.node' package.json)
           pnpm=$(jq -r '.packageManager' package.json | sed 's/^pnpm@//; s/+.*//')
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          python=$(cat .python-version)
+          dovi=$(sed -n 's/^ARG DOVI_TOOL_VERSION=//p' deploy/engine.Dockerfile)
+
+          # The copies renovate is meant to have moved with their source. One it
+          # missed would build the image on a version nix never checked.
+          fail=0
+          check() {
+            local what=$1 have=$2 want=$3
+            if [ "$have" != "$want" ]; then
+              echo "::error::${what} is ${have}, but its source says ${want}"
+              fail=1
+            fi
+          }
+          check "deploy/web.Dockerfile node tag" "$(grep -oP 'FROM node:\K[^-@]+' deploy/web.Dockerfile)" "$node"
+          check "deploy/web.Dockerfile PNPM_VERSION" "$(sed -n 's/^ARG PNPM_VERSION=//p' deploy/web.Dockerfile)" "$pnpm"
+          check "deploy/engine.Dockerfile rust tag" "$(grep -oP 'FROM rust:\K[^-@]+' deploy/engine.Dockerfile)" "$rust"
+          [ "$fail" -eq 0 ]
 
           # What the locked nixpkgs ships on a line — empty when it has no such
           # line, which is the one thing that must wait for nixpkgs. Runs before
@@ -86,16 +115,46 @@ jobs:
             echo "Locked nixpkgs: ${attr} = ${v}"
             printf 'locked_%s=%s\n' "${attr%%_*}" "$v" >> "$GITHUB_OUTPUT"
           done
+
+          # Rust has no override to fall back on: the flake takes it from
+          # rust-overlay, which only knows the releases cut before its lock.
+          known=$(nix eval --impure --expr \
+            "let f = builtins.getFlake (toString ./.); in (import f.inputs.nixpkgs { overlays = [ (import f.inputs.rust-overlay) ]; }).rust-bin.stable ? \"${rust}\"")
+          if [ "$known" != "true" ]; then
+            echo "::error::the locked rust-overlay has no Rust ${rust} — it waits for the nix inputs PR to move the lock"
+            exit 1
+          fi
+
+          attr_python="python$(echo "$python" | cut -d. -f1-2 | tr -d .)"
+          locked_python=$(locked "$attr_python")
+          if [ -z "$locked_python" ]; then
+            echo "::error::the locked nixpkgs has no ${attr_python}"
+            exit 1
+          fi
+          echo "Locked nixpkgs: ${attr_python} = ${locked_python}"
+          echo "locked_python=$locked_python" >> "$GITHUB_OUTPUT"
+          echo "locked_dovi=$(locked dovi-tool)" >> "$GITHUB_OUTPUT"
           {
+            echo "dovi=$dovi"
             echo "node=$node"
             echo "pnpm=$pnpm"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Python
+        env:
+          LOCKED_PYTHON: ${{ steps.toolchains.outputs.locked_python }}
+        run: echo "$LOCKED_PYTHON" > .python-version
+
       # Node is upstream's own source tarball, so its hash is a download. pnpm
       # is its prebuilt @pnpm/exe binary (nix/tools/pnpm.nix says why), whose
       # hashes are npm's own `integrity`, one per platform the flake builds.
+      # dovi_tool is nixpkgs' recipe on another tag: the source's hash is a
+      # download, and the cargo vendor's is a fixed-output derivation, built
+      # against a placeholder to fail and report the real one.
       - name: Toolchain hashes
         env:
+          DOVI: ${{ steps.toolchains.outputs.dovi }}
+          LOCKED_DOVI: ${{ steps.toolchains.outputs.locked_dovi }}
           NODE: ${{ steps.toolchains.outputs.node }}
           PNPM: ${{ steps.toolchains.outputs.pnpm }}
           LOCKED_NODE: ${{ steps.toolchains.outputs.locked_nodejs }}
@@ -105,7 +164,7 @@ jobs:
 
           prefetch() { nix store prefetch-file --json "$1" | jq -r .hash; }
 
-          tc='{"node": {}, "pnpm": {}}'
+          tc='{"dovi_tool": {}, "node": {}, "pnpm": {}}'
           if [ "$NODE" != "$LOCKED_NODE" ]; then
             tc=$(jq --arg v "$NODE" --arg h "$(prefetch "https://nodejs.org/dist/v${NODE}/node-v${NODE}.tar.xz")" '.node[$v] = $h' <<< "$tc")
           fi
@@ -114,7 +173,32 @@ jobs:
             tc=$(jq --arg v "$PNPM" --arg x "$(integrity linux-x64)" --arg a "$(integrity linux-arm64)" \
               '.pnpm[$v] = {"x86_64-linux": $x, "aarch64-linux": $a}' <<< "$tc")
           fi
-          printf '%s\n' "$tc" | jq --indent 2 . > nix/toolchains.json
+          write() { printf '%s\n' "$tc" | jq --indent 2 . > nix/toolchains.json; }
+          if [ "$DOVI" != "$LOCKED_DOVI" ]; then
+            src=$(nix store prefetch-file --unpack --json "https://github.com/quietvoid/dovi_tool/archive/refs/tags/${DOVI}.tar.gz" | jq -r .hash)
+            fake="sha256-$(printf 'A%.0s' $(seq 43))="
+            tc=$(jq --arg v "$DOVI" --arg s "$src" --arg c "$fake" '.dovi_tool[$v] = {src: $s, cargo: $c}' <<< "$tc")
+            write
+
+            log="$RUNNER_TEMP/dovi-cargo.log"
+            echo "::group::dovi_tool ${DOVI} cargo vendor"
+            if nix build --no-link -L --impure --expr \
+              "let f = builtins.getFlake (toString ./.); in (f.inputs.nixpkgs.legacyPackages.\${builtins.currentSystem}.callPackage ./nix/tools/dovi-tool.nix { }).cargoDeps" 2>&1 | tee "$log"; then
+              echo "::endgroup::"
+              echo "::error::dovi_tool's cargo vendor built against the placeholder hash — nothing to derive"
+              exit 1
+            fi
+            echo "::endgroup::"
+            # `|| true`: without a `got:` line the empty grep would abort here
+            # instead of reaching the error below.
+            got=$(grep -oE 'got: +sha256-[A-Za-z0-9+/=]+' "$log" | tail -1 | grep -oE 'sha256-[A-Za-z0-9+/=]+' || true)
+            if [ -z "$got" ]; then
+              echo "::error::dovi_tool's cargo vendor failed for a reason other than a hash mismatch (log in the group above)"
+              exit 1
+            fi
+            tc=$(jq --arg v "$DOVI" --arg c "$got" '.dovi_tool[$v].cargo = $c' <<< "$tc")
+          fi
+          write
           cat nix/toolchains.json
 
       # pnpmDeps.hash follows pnpm-lock.yaml and the pnpm that lays out the
