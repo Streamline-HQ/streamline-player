@@ -204,7 +204,7 @@
 			"dependencyDashboardApproval": true
 		},
 		{
-			"description": "One PR for Rust: rust-toolchain.toml's channel and the engine Dockerfile's image, tag and digest together. Nix takes the toolchain from rust-overlay; renovate-pins.yaml fails the branch while the locked overlay does not know the release, which the next nix inputs PR cures. After the docker images group on purpose — the later rule wins.",
+			"description": "One PR for Rust: rust-toolchain.toml's channel and the engine Dockerfile's image, tag and digest together. Nix takes the toolchain from rust-overlay; renovate-pins.yaml moves that input's lock on this branch when the locked overlay predates the release. After the docker images group on purpose — the later rule wins.",
 			"matchManagers": [
 				"rust-toolchain"
 			],

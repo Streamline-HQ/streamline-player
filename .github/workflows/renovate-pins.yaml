@@ -8,9 +8,8 @@ name: Renovate pins
 # tags). What it cannot compute, this job derives on renovate's
 # own branch, before CI reads any of it:
 #
-#   1. a check that the locked nixpkgs has each declared line, that the locked
-#      rust-overlay knows the declared Rust, and that every copy agrees with
-#      its source
+#   1. a check that the locked nixpkgs has each declared line and that every
+#      copy agrees with its source
 #   2. nix/toolchains.json: the hashes nix/tools/{node,pnpm,dovi-tool}.nix override nixpkgs' package with,
 #      for every tool whose declared version differs from the locked one —
 #      rebuilt from scratch each run, so a lock that has caught up drops its
@@ -19,6 +18,8 @@ name: Renovate pins
 #      out the store (so after step 2)
 #   4. .python-version, which nix/tools/python.nix holds to the locked nixpkgs'
 #      own patch: it moves with the lock and nothing else
+#   5. flake.lock's rust-overlay, moved when the locked one predates the
+#      declared Rust: there is no building rustc as there is Go or Node
 #
 # The push goes out under a GitHub App when one is configured (PINS_APP_CLIENT_ID
 # variable, PINS_APP_PRIVATE_KEY secret; an App with Contents: Read and write and
@@ -116,14 +117,6 @@ jobs:
             printf 'locked_%s=%s\n' "${attr%%_*}" "$v" >> "$GITHUB_OUTPUT"
           done
 
-          # Rust has no override to fall back on: the flake takes it from
-          # rust-overlay, which only knows the releases cut before its lock.
-          known=$(nix eval --impure --expr \
-            "let f = builtins.getFlake (toString ./.); in (import f.inputs.nixpkgs { overlays = [ (import f.inputs.rust-overlay) ]; }).rust-bin.stable ? \"${rust}\"")
-          if [ "$known" != "true" ]; then
-            echo "::error::the locked rust-overlay has no Rust ${rust} — it waits for the nix inputs PR to move the lock"
-            exit 1
-          fi
 
           attr_python="python$(echo "$python" | cut -d. -f1-2 | tr -d .)"
           locked_python=$(locked "$attr_python")
@@ -134,6 +127,22 @@ jobs:
           echo "Locked nixpkgs: ${attr_python} = ${locked_python}"
           echo "locked_python=$locked_python" >> "$GITHUB_OUTPUT"
           echo "locked_dovi=$(locked dovi-tool)" >> "$GITHUB_OUTPUT"
+
+          # Rust has no override to fall back on: the flake takes it from
+          # rust-overlay, which only knows the releases cut before its lock, so
+          # that one input moves with the toolchain. Last in this step: it is
+          # the first thing to write to the tree.
+          rust_known() {
+            nix eval --impure --expr \
+              "let f = builtins.getFlake (toString ./.); in (import f.inputs.nixpkgs { overlays = [ (import f.inputs.rust-overlay) ]; }).rust-bin.stable ? \"${rust}\""
+          }
+          if [ "$(rust_known)" != "true" ]; then
+            nix flake update rust-overlay
+            if [ "$(rust_known)" != "true" ]; then
+              echo "::error::rust-overlay has no Rust ${rust} yet, even at its newest commit"
+              exit 1
+            fi
+          fi
           {
             echo "dovi=$dovi"
             echo "node=$node"
