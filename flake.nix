@@ -92,6 +92,7 @@
           statix = pkgs.callPackage ./nix/tools/statix.nix { };
           deadnix = pkgs.callPackage ./nix/tools/deadnix.nix { };
           python3 = pkgs.callPackage ./nix/tools/python.nix { };
+          dovi-tool = pkgs.callPackage ./nix/tools/dovi-tool.nix { };
           desktop = import ./nix/packages/libs.nix { inherit pkgs lib; };
           mingwCc = pkgs.pkgsCross.mingwW64.stdenv.cc;
           mingwPthreads = pkgs.pkgsCross.mingwW64.windows.pthreads;
@@ -127,7 +128,7 @@
             rustc = rustBuild;
           };
           web = pkgs.callPackage ./nix/packages/web.nix { inherit nodejs pnpm; };
-          engine = pkgs.callPackage ./nix/packages/engine.nix { inherit rustPlatform; };
+          engine = pkgs.callPackage ./nix/packages/engine.nix { inherit rustPlatform dovi-tool; };
 
           # `task lint:rust` and `task test:rust` over the whole workspace, on the
           # engine's derivation so the vendored crates are reused. src-tauri is a
@@ -143,7 +144,7 @@
                 pkgs.cacert
                 pkgs.pkg-config
                 pkgs.ffmpeg-full
-                pkgs.dovi-tool
+                dovi-tool
               ];
               buildInputs = old.buildInputs ++ desktop.libs ++ desktop.gstPlugins;
               buildPhase = ''

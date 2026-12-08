@@ -9,7 +9,8 @@
 FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS build
 WORKDIR /src
 
-# Packaged neither by Debian nor on crates.io. The version Nix ships.
+# Packaged neither by Debian nor on crates.io. Renovate bumps the version from
+# upstream's tags, and nix/tools/dovi-tool.nix builds the flake's on the same one.
 # internal-font in place of the default system-font: the plot command is the
 # only user of a font, and the default links fontconfig.
 ARG DOVI_TOOL_VERSION=2.3.4
