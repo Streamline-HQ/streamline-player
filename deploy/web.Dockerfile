@@ -15,7 +15,7 @@ WORKDIR /app
 
 # package.json's packageManager version. Node ships no corepack from 25 on, so
 # pnpm comes from npm.
-ARG PNPM_VERSION=12.9.0
+ARG PNPM_VERSION=12.28.0
 RUN npm install -g --allow-scripts=pnpm pnpm@${PNPM_VERSION}
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
