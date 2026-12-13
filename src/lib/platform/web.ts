@@ -2,6 +2,7 @@ import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
 import { resolve } from "$app/paths";
 import { browserDeviceName, pkcePair, SignInError } from "#lib/core/auth.ts";
 import type { PlaybackPort, PlayerEvent, Session, Tracks } from "#lib/core/playback/port.ts";
+import type { UpdatePort } from "#lib/core/update.svelte.ts";
 import { browserCaps } from "./browser-caps.ts";
 import * as shaka from "./shaka.ts";
 import type {
@@ -413,6 +414,15 @@ export const onPlayer = <T = undefined>(
 const link = (navigator as { connection?: { type?: string } }).connection;
 export const canMeter: boolean = link?.type !== undefined;
 const metered = async () => link?.type === "cellular";
+
+export const canUpdate: boolean = false;
+export const updatePort: UpdatePort = {
+	check: () => Promise.resolve(null),
+	download: notOnWeb,
+	install: notOnWeb,
+	metered,
+	onProgress: () => notOnWeb(),
+};
 
 export const playbackPort: PlaybackPort = {
 	playerName: PLAYER_NAME,

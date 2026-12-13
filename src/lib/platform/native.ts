@@ -3,6 +3,7 @@ import type { PlaybackPort, Session, Tracks } from "#lib/core/playback/port.ts";
 import { reportUnreachable } from "#lib/core/online.svelte.ts";
 import { FORM_FACTOR } from "#lib/platform/target.ts";
 import { decodeHere } from "#lib/core/prefs.svelte.ts";
+import type { Update, UpdatePort } from "#lib/core/update.svelte.ts";
 import type {
 	AuthMethods,
 	AuthState,
@@ -248,6 +249,18 @@ export const reachable = () => invoke<boolean>("reachable");
 /** Android alone says whether its connection is billed by volume, which is how it sees mobile data. */
 export const canMeter: boolean = /Android/.test(navigator.userAgent);
 const metered = () => (canMeter ? invoke<boolean>("metered") : Promise.resolve(false));
+
+/** A sideloaded Android app updates itself; Rust finds nothing on a debug or Play Store install. */
+export const canUpdate: boolean = /Android/.test(navigator.userAgent);
+// `rawInvoke`: these calls reach GitHub, and their failure says nothing about Streamline being reachable.
+export const updatePort: UpdatePort = {
+	check: () => rawInvoke<Update | null>("update_check"),
+	download: () => rawInvoke("update_download"),
+	install: () => rawInvoke<string>("update_install"),
+	metered,
+	onProgress: (cb) =>
+		listen<{ bytes: number; size: number }>("update-progress", (e) => cb(e.payload)),
+};
 
 // A page that reloads forgets what was playing, and the native player outlives the page: its
 // sound would go on with nothing on screen to stop it.
