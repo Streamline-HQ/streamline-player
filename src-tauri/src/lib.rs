@@ -11,6 +11,7 @@ mod android_service;
 mod auth;
 #[cfg(downloads)]
 mod downloads;
+mod update;
 
 #[derive(Clone, Default)]
 struct Conn {
