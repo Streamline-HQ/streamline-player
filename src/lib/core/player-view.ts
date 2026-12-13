@@ -175,8 +175,8 @@ export async function loadLaunch(
 	const at = eps.findIndex((e) => e.id === (ep ?? episodeFor(t, watch)?.id));
 	const e = eps[at];
 	if (!e) throw new Error(`no episode ${ep}`);
-	const following = eps[at + 1]?.has_file ? eps[at + 1] : undefined;
-	const before = eps[at - 1]?.has_file ? eps[at - 1] : undefined;
+	const following = eps[at + 1];
+	const before = eps[at - 1];
 	return {
 		key: e.media_file_id,
 		item: {

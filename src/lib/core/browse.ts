@@ -68,9 +68,7 @@ export function continueWatching(
 			const ep = w.watched
 				? eps
 						.slice(at + 1)
-						.find(
-							(e) => e.has_file && !watch.some((x) => x.media_id === e.media_file_id && x.watched),
-						)
+						.find((e) => !watch.some((x) => x.media_id === e.media_file_id && x.watched))
 				: eps[at];
 			if (!ep) continue;
 			out.push({
@@ -153,7 +151,7 @@ export function arrivalDay(date: string, now: Date): "today" | "yesterday" | nul
 /** The episode Play starts: the first one with a file that is not watched yet, else the first. Needs the seasons loaded. */
 export function nextEpisode(t: Title, watch: Watch[]) {
 	const files = (t.seasons ?? []).flatMap((s) =>
-		s.episodes.filter((e) => e.has_file).map((e) => ({ ...e, season: s.number })),
+		s.episodes.map((e) => ({ ...e, season: s.number })),
 	);
 	return (
 		files.find((e) => !watch.some((w) => w.media_id === e.media_file_id && w.watched)) ?? files[0]

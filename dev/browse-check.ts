@@ -42,7 +42,6 @@ const episode = (id: number, number: number, name: string) => ({
 	title: name,
 	overview: "",
 	runtime: 50,
-	has_file: true,
 	media_file_id: `ep-${id}`,
 });
 const shows = [

@@ -112,7 +112,6 @@ const title = {
 					title: "One",
 					overview: "a",
 					runtime: 40,
-					has_file: true,
 					media_file_id: "m1",
 				},
 				{
@@ -121,7 +120,6 @@ const title = {
 					title: "Two",
 					overview: "b",
 					runtime: 40,
-					has_file: true,
 					media_file_id: "m2",
 				},
 				{
@@ -130,7 +128,6 @@ const title = {
 					title: "Three",
 					overview: "c",
 					runtime: 40,
-					has_file: true,
 					media_file_id: "m3",
 				},
 			],

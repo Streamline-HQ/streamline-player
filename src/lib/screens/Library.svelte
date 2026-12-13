@@ -189,9 +189,7 @@ const railNote = (r: Rail) =>
 		binge: i18n.rail_binge_note(),
 	})[r.id];
 const episodes = (t: Title) =>
-	t.seasons
-		? t.seasons.flatMap((s) => s.episodes).filter((e) => e.has_file).length
-		: (t.episodes?.total ?? 0);
+	t.seasons ? t.seasons.flatMap((s) => s.episodes).length : (t.episodes?.total ?? 0);
 
 const open = (t: Title) => goto(`/detail/${kind}/${t.id}`);
 const empty = $derived(lib.loaded && base.length === 0);

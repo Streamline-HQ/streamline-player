@@ -1147,14 +1147,14 @@ components:
           items: { type: integer }
     Episode:
       type: object
-      required: [id, number, title, overview, runtime, has_file, media_file_id]
+      required: [id, number, title, overview, runtime, media_file_id]
       properties:
         id: { type: integer }
         number: { type: integer }
         title: { type: string }
         overview: { type: string }
         runtime: { type: integer }
-        has_file: { type: boolean }
+        has_file: { type: boolean, deprecated: true, description: "Always true: an episode with no file is not listed. Sent for the apps released before the field was dropped." }
         media_file_id: { type: string }
         air_date: { type: string }
         status: { type: string }

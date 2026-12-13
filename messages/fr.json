@@ -137,8 +137,6 @@
 	"detail_subs_none": "Sans sous-titres",
 	"detail_technical": "Détails techniques",
 	"detail_tracks_formats": "{count} pistes · {formats}",
-	"detail_wanted": "Recherché",
-	"detail_wanted_synopsis": "Pas encore dans votre bibliothèque. Streamline cherche une version.",
 	"detail_watched": "Vu",
 	"dl_ask_body": "{episodes} · {size} seront supprimés de cet appareil. Vous pourrez les télécharger de nouveau à tout moment.",
 	"dl_ask_title": "Supprimer {title} ?",

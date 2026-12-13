@@ -162,7 +162,6 @@ const ep = (id: number, media: string) => ({
 	title: "",
 	overview: "",
 	runtime: 50,
-	has_file: true,
 	media_file_id: media,
 });
 const loaded = {

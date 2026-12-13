@@ -37,7 +37,7 @@ export function watchInfo(t: Title, kind: Kind, watch: Watch[]): WatchInfo {
 		return { watched, pct, inProgress: pct > 0, unread: !watched && pct === 0, left: 0 };
 	}
 	const going = watch.find((w) => w.series_id === t.id && underWay(w));
-	const files = (t.seasons ?? []).flatMap((s) => s.episodes).filter((e) => e.has_file);
+	const files = (t.seasons ?? []).flatMap((s) => s.episodes);
 	let total: number;
 	let seen: number;
 	let started: number;

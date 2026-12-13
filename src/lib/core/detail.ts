@@ -14,7 +14,7 @@ export type Primary = {
 	mediaId: string;
 	pct: number;
 } | null;
-export type EpisodeState = "wanted" | "watched" | "progress" | "unwatched";
+export type EpisodeState = "watched" | "progress" | "unwatched";
 export type Tagged = Title & { kind: Kind };
 
 const unfinished = (w: Watch | undefined): w is Watch =>
@@ -38,7 +38,7 @@ export function primaryAction(t: Title, kind: Kind, watch: Watch[]): Primary {
 			pct: unfinished(w) ? pctOf(w) : 0,
 		};
 	}
-	const files = episodes(t).filter((e) => e.has_file);
+	const files = episodes(t);
 	const going = watch.find(
 		(w) => unfinished(w) && files.some((e) => e.media_file_id === w.media_id),
 	);
@@ -61,7 +61,6 @@ export function primaryAction(t: Title, kind: Kind, watch: Watch[]): Primary {
 }
 
 export function episodeState(e: Episode, watch: Watch[]): EpisodeState {
-	if (!e.has_file) return "wanted";
 	const w = watch.find((x) => x.media_id === e.media_file_id);
 	if (w?.watched) return "watched";
 	return unfinished(w) ? "progress" : "unwatched";

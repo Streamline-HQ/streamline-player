@@ -267,7 +267,6 @@ const full = $derived(decided && (decided.mode === "direct" || decided.mode === 
 
 const watched = $derived(t ? watchedTitle(t, kind, lib.watch) : false);
 const eps = $derived(t ? episodesOf(t) : []);
-const available = $derived(eps.filter((e) => e.has_file));
 const resuming = $derived(primary?.label === "resume");
 const primaryText = $derived.by(() => {
 	if (!primary) return i18n.common_play();
@@ -340,7 +339,7 @@ async function resetProgress() {
 
 const toggleWatched = () =>
 	mark(
-		series ? available.map(episodeTarget) : movieTargets(),
+		series ? eps.map(episodeTarget) : movieTargets(),
 		!watched,
 		series
 			? watched
@@ -353,12 +352,9 @@ const toggleWatched = () =>
 
 const seasonEps = $derived(t?.seasons?.find((s) => s.number === season)?.episodes ?? []);
 const canScan = $derived(isAdmin());
-const seasonTargets = $derived(
-	seasonEps.filter((e) => e.has_file).map((e) => episodeTarget({ ...e, season })),
-);
+const seasonTargets = $derived(seasonEps.map((e) => episodeTarget({ ...e, season })));
 const seasonWatched = $derived(
-	seasonEps.some((e) => e.has_file) &&
-		seasonEps.filter((e) => e.has_file).every((e) => episodeState(e, lib.watch) === "watched"),
+	seasonEps.length > 0 && seasonEps.every((e) => episodeState(e, lib.watch) === "watched"),
 );
 const arrived = $derived(newEpisodes(lib.feed, id, now));
 
@@ -405,7 +401,7 @@ const seasonLang = $derived(
 
 function dlFor(e: (typeof seasonEps)[number]): Ep["dl"] {
 	const title = t;
-	if (!canDownload || !title || !e.has_file) return undefined;
+	if (!canDownload || !title) return undefined;
 	const ep = { ...e, season };
 	const key = episodeKey(title, ep);
 	const label = episodeLabel(title, season, e.number);
@@ -422,7 +418,7 @@ const episodes = $derived<Ep[]>(
 	seasonEps.map((e) => {
 		const state = episodeState(e, lib.watch);
 		const w = lib.watch.find((x) => x.media_id === e.media_file_id);
-		const isNew = e.has_file && arrived.has(`${season}:${e.number}`);
+		const isNew = arrived.has(`${season}:${e.number}`);
 		const own = effectiveChoice(lib.choices, refOf(season, e.number));
 		const c = own ?? choiceAt(season);
 		const exact = !!lib.choices[`series:${id}:${season}:${e.number}`];
@@ -430,7 +426,7 @@ const episodes = $derived<Ep[]>(
 			key: String(e.id),
 			num: epLabel(e.number),
 			title: e.title,
-			synopsis: state === "wanted" ? i18n.detail_wanted_synopsis() : e.overview,
+			synopsis: e.overview,
 			runtime: runtime(e.runtime),
 			still: episodeStill(e.id),
 			state,
@@ -440,13 +436,11 @@ const episodes = $derived<Ep[]>(
 					? Math.round((w.position_seconds / w.duration_seconds) * 100)
 					: 0,
 			pill:
-				state === "wanted"
-					? { text: i18n.detail_wanted(), tone: "warn" }
-					: state === "progress" && w
-						? { text: left(w.duration_seconds - w.position_seconds), tone: "accent" }
-						: state === "unwatched" && isNew
-							? { text: i18n.home_new(), tone: "accent" }
-							: null,
+				state === "progress" && w
+					? { text: left(w.duration_seconds - w.position_seconds), tone: "accent" }
+					: state === "unwatched" && isNew
+						? { text: i18n.home_new(), tone: "accent" }
+						: null,
 			playLabel: i18n.library_play_episode({ title: t?.title ?? "", season, episode: e.number }),
 			markLabel:
 				state === "watched"
@@ -490,15 +484,15 @@ const movieDl = $derived(
 		: null,
 );
 
-function bulkOf(title: Title, list: typeof available, name: string, word: "season" | "series") {
+function bulkOf(title: Title, list: typeof eps, name: string, word: "season" | "series") {
 	const keys = list.map((e) => episodeKey(title, e));
 	return { list, keys, name, state: bulkState(keys, entry, name, word, dlWords) };
 }
 const seriesDl = $derived(
-	canDownload && series && t && available.length ? bulkOf(t, available, t.title, "series") : null,
+	canDownload && series && t && eps.length ? bulkOf(t, eps, t.title, "series") : null,
 );
 const seasonDl = $derived.by(() => {
-	const list = seasonEps.filter((e) => e.has_file).map((e) => ({ ...e, season }));
+	const list = seasonEps.map((e) => ({ ...e, season }));
 	return canDownload && series && t && list.length
 		? bulkOf(t, list, i18n.common_season_n({ n: season }), "season")
 		: null;

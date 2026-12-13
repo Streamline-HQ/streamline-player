@@ -149,7 +149,7 @@ export function viewFromQuery(q: URLSearchParams): View {
 export function episodeFor(t: Title, watch: Watch[]) {
 	const going = watch.find((w) => w.series_id === t.id && !w.watched && w.position_seconds > 0);
 	const files = (t.seasons ?? []).flatMap((s) =>
-		s.episodes.filter((e) => e.has_file).map((e) => ({ ...e, season: s.number })),
+		s.episodes.map((e) => ({ ...e, season: s.number })),
 	);
 	return (
 		(going && files.find((e) => e.id === going.episode_id)) ||

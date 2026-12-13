@@ -23,10 +23,10 @@ export type Ep = {
 	synopsis: string;
 	runtime: string;
 	still: string;
-	state: "wanted" | "watched" | "progress" | "unwatched";
+	state: "watched" | "progress" | "unwatched";
 	isNew: boolean;
 	pct: number;
-	pill: { text: string; tone: "warn" | "accent" } | null;
+	pill: { text: string; tone: "accent" } | null;
 	playLabel: string;
 	markLabel: string;
 	langLabel: string;
@@ -125,20 +125,18 @@ let {
 	</div>
 	<div class="grid" style:--min="{minWidth}px">
 		{#each eps as e (e.key)}
-			<div class="ep" class:wanted={e.state === "wanted"} data-state={e.state}>
+			<div class="ep" data-state={e.state}>
 				<span class="still">
-					<span class="art" style:filter={e.state === "wanted" ? "grayscale(1)" : undefined}>
+					<span class="art">
 						<Art src={e.still} />
 					</span>
-					{#if e.state !== "wanted"}
-						<button
-							type="button"
-							class="hit play-ep"
-							aria-label={e.playLabel}
-							onclick={() => onplay(e.key)}
-						></button>
-						<span class="disc"><Icon name="play" filled size={13} /></span>
-					{/if}
+					<button
+						type="button"
+						class="hit play-ep"
+						aria-label={e.playLabel}
+						onclick={() => onplay(e.key)}
+					></button>
+					<span class="disc"><Icon name="play" filled size={13} /></span>
 					{#if e.isNew}
 						<span class="new">{newLabel}</span>
 					{/if}
@@ -156,36 +154,34 @@ let {
 						{#if e.pill}
 							<span class="pill {e.pill.tone}"><span class="pd"></span>{e.pill.text}</span>
 						{/if}
-						{#if e.state !== "wanted"}
-							<button
-								type="button"
-								class="tiny mark"
-								class:done={e.state === "watched"}
-								aria-label={e.markLabel}
-								onclick={() => onmark(e.key)}
-							>
-								<Tip text={e.markLabel} />
-								<WatchGlyph on={e.state === "watched"} size={17} stroke={1.8} />
-							</button>
-							<button
-								type="button"
-								class="tiny lang"
-								class:own={e.langOwn}
-								data-lang-trigger="ep"
-								aria-label={e.langLabel}
-								onclick={(ev) => onlang(e.key, ev)}
-							>
-								<Tip text={e.langLabel} />
-								<Icon name="languages" size={17} stroke={1.8} />
-							</button>
-							{#if e.dl}
-								<DownloadButton
-									variant="round"
-									look={e.dl.look}
-									label={e.dl.label}
-									onclick={e.dl.onclick}
-								/>
-							{/if}
+						<button
+							type="button"
+							class="tiny mark"
+							class:done={e.state === "watched"}
+							aria-label={e.markLabel}
+							onclick={() => onmark(e.key)}
+						>
+							<Tip text={e.markLabel} />
+							<WatchGlyph on={e.state === "watched"} size={17} stroke={1.8} />
+						</button>
+						<button
+							type="button"
+							class="tiny lang"
+							class:own={e.langOwn}
+							data-lang-trigger="ep"
+							aria-label={e.langLabel}
+							onclick={(ev) => onlang(e.key, ev)}
+						>
+							<Tip text={e.langLabel} />
+							<Icon name="languages" size={17} stroke={1.8} />
+						</button>
+						{#if e.dl}
+							<DownloadButton
+								variant="round"
+								look={e.dl.look}
+								label={e.dl.label}
+								onclick={e.dl.onclick}
+							/>
 						{/if}
 					</span>
 					{#if e.synopsis}
@@ -293,10 +289,6 @@ section {
 	min-width: 0;
 }
 
-.ep.wanted {
-	opacity: 0.55;
-}
-
 .still {
 	position: relative;
 	display: block;
@@ -311,7 +303,7 @@ section {
 		transform var(--dur-fast);
 }
 
-.ep:not(.wanted):hover .still {
+.ep:hover .still {
 	box-shadow:
 		0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent),
 		0 16px 32px rgba(0, 0, 0, 0.45);
@@ -424,12 +416,6 @@ section {
 	border: 1px solid;
 	border-radius: var(--radius-full);
 	font: 500 11px var(--font-sans);
-}
-
-.pill.warn {
-	color: var(--status-warning);
-	background: color-mix(in srgb, var(--status-warning) 12%, transparent);
-	border-color: color-mix(in srgb, var(--status-warning) 25%, transparent);
 }
 
 .pill.accent {

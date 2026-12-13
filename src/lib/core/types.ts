@@ -17,7 +17,6 @@ export type Episode = {
 	title: string;
 	overview: string;
 	runtime: number;
-	has_file: boolean;
 	media_file_id: string;
 };
 export type Season = { number: number; name: string; episodes: Episode[] };

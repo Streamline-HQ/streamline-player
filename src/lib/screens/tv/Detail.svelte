@@ -95,10 +95,9 @@ const stateOf = (media?: string) => watch.find((w) => w.media_id === media);
 const movieMedia = $derived(t?.media_files?.[0]?.id);
 const movieWatch = $derived(stateOf(movieMedia));
 const eps = $derived(t ? episodesOf(t) : []);
-const available = $derived(eps.filter((e) => e.has_file));
 const progressEp = $derived(eps.find((e) => inProgress(stateOf(e.media_file_id))));
 const nextEp = $derived(
-	progressEp ?? eps.find((e) => e.has_file && !stateOf(e.media_file_id)?.watched) ?? eps[0],
+	progressEp ?? eps.find((e) => !stateOf(e.media_file_id)?.watched) ?? eps[0],
 );
 const curSeason = $derived(
 	season ?? seasonParam ?? progressEp?.season ?? t?.seasons?.at(-1)?.number ?? 1,
@@ -106,7 +105,7 @@ const curSeason = $derived(
 const shown = $derived(t?.seasons?.find((s) => s.number === curSeason)?.episodes ?? []);
 const watched = $derived(
 	kind === "series"
-		? available.length > 0 && available.every((e) => stateOf(e.media_file_id)?.watched)
+		? eps.length > 0 && eps.every((e) => stateOf(e.media_file_id)?.watched)
 		: !!movieWatch?.watched,
 );
 const hasRestart = $derived(kind === "movies" && inProgress(movieWatch));
@@ -180,7 +179,7 @@ function play() {
 async function toggleWatched() {
 	const list =
 		kind === "series"
-			? available.map((e) => ({
+			? eps.map((e) => ({
 					media: e.media_file_id,
 					ref: { series_id: id, season: e.season, episode_id: e.id },
 				}))
@@ -386,15 +385,12 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 					<div class="eps">
 						{#each shown as e}
 							{@const w = stateOf(e.media_file_id)}
-							{@const unread = e.has_file && !w?.watched && !inProgress(w)}
+							{@const unread = !w?.watched && !inProgress(w)}
 							<button
 								type="button"
 								data-tv="1"
 								class="ep"
-								style:opacity={e.has_file ? 1 : 0.55}
-								style:cursor={e.has_file ? "pointer" : "default"}
 								onclick={() =>
-									e.has_file &&
 									goto(`/player/series/${id}?ep=${e.id}${inProgress(w) ? "&resume=1" : ""}`)}
 							>
 								<span class="still">
@@ -402,10 +398,9 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 										src={episodeStill(e.id)}
 										alt=""
 										loading="lazy"
-										style:filter={e.has_file ? "none" : "grayscale(1)"}
 										onerror={orPoster(artwork("series", id, "poster"))}
 									>
-									{#if e.has_file && arrived.has(`${curSeason}:${e.number}`)}
+									{#if arrived.has(`${curSeason}:${e.number}`)}
 										<span class="new">{i18n.home_new()}</span>
 									{/if}
 									{#if inProgress(w)}

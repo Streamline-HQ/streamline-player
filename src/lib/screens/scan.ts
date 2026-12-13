@@ -7,16 +7,9 @@ import { adminScanTitles } from "#platform";
 export const canScan = () => account.me?.role === "Admin";
 
 /** An admin's scan of movie `id`, or of the episodes `eps` of a series, toasting `label` once it is under way. */
-export function scanTitle(
-	kind: Kind,
-	id: number,
-	label: string,
-	eps: { id: number; has_file: boolean }[] = [],
-) {
+export function scanTitle(kind: Kind, id: number, label: string, eps: { id: number }[] = []) {
 	const scope: ScanScope =
-		kind === "movies"
-			? { movies: [id] }
-			: { episodes: eps.filter((e) => e.has_file).map((e) => e.id) };
+		kind === "movies" ? { movies: [id] } : { episodes: eps.map((e) => e.id) };
 	// The extension reads an empty scope as the whole library.
 	if (!scope.movies?.length && !scope.episodes?.length) return;
 	adminScanTitles(scope).then(

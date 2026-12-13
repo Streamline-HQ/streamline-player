@@ -217,7 +217,6 @@ const full = $derived(decided && (decided.mode === "direct" || decided.mode === 
 
 const watched = $derived(t ? watchedTitle(t, kind, lib.watch) : false);
 const eps = $derived(t ? episodesOf(t) : []);
-const available = $derived(eps.filter((e) => e.has_file));
 const resuming = $derived(primary?.label === "resume");
 const primaryText = $derived.by(() => {
 	if (!primary) return i18n.common_play();
@@ -282,7 +281,7 @@ async function resetProgress() {
 
 const toggleWatched = () =>
 	mark(
-		series ? available.map(episodeTarget) : movieTargets(),
+		series ? eps.map(episodeTarget) : movieTargets(),
 		!watched,
 		series
 			? watched
@@ -301,7 +300,7 @@ const dlWords = $derived(downloadWords());
 
 function dlFor(e: (typeof seasonEps)[number]) {
 	const title = t;
-	if (!canDownload || !title || !e.has_file) return undefined;
+	if (!canDownload || !title) return undefined;
 	const ep = { ...e, season };
 	const key = episodeKey(title, ep);
 	const label = episodeLabel(title, season, e.number);
@@ -322,8 +321,8 @@ const episodes = $derived(
 			state,
 			num: i18n.detail_episode_number({ n: two(e.number) }),
 			title: e.title,
-			runtime: state === "wanted" ? i18n.detail_wanted() : runtime(e.runtime),
-			isNew: e.has_file && arrived.has(`${season}:${e.number}`),
+			runtime: runtime(e.runtime),
+			isNew: arrived.has(`${season}:${e.number}`),
 			pct:
 				state === "progress" && w && w.duration_seconds > 0
 					? Math.round((w.position_seconds / w.duration_seconds) * 100)
@@ -336,7 +335,7 @@ const episodes = $derived(
 
 function playEpisode(episode: number) {
 	const e = seasonEps.find((x) => x.id === episode);
-	if (e?.has_file) goto(playUrl("series", id, e.id, episodeState(e, lib.watch) === "progress"));
+	if (e) goto(playUrl("series", id, e.id, episodeState(e, lib.watch) === "progress"));
 }
 
 const movieDl = $derived(
@@ -345,8 +344,8 @@ const movieDl = $derived(
 		: null,
 );
 const seriesDl = $derived.by(() => {
-	if (!canDownload || !series || !t || !available.length) return null;
-	const keys = available.map((e) => episodeKey(t as Title, e));
+	if (!canDownload || !series || !t || !eps.length) return null;
+	const keys = eps.map((e) => episodeKey(t as Title, e));
 	return { keys, state: bulkState(keys, entry, t.title, "series", dlWords) };
 });
 
@@ -361,7 +360,7 @@ function clickSeriesDl(ev: MouseEvent) {
 		b.keys,
 		title.title,
 		() =>
-			available
+			eps
 				.filter((e) => b.state.missing.includes(episodeKey(title, e)))
 				.map((e) => episodeItem(title, e, lib.watch)),
 		title.genres,
@@ -630,8 +629,6 @@ function setSeason(n: number) {
 						<button
 							type="button"
 							class="ep-play"
-							class:wanted={e.state === "wanted"}
-							disabled={e.state === "wanted"}
 							aria-label={e.playLabel}
 							onclick={() => playEpisode(e.id)}
 						>
@@ -1060,11 +1057,6 @@ h1 {
 	color: var(--fg);
 	text-align: left;
 	cursor: pointer;
-}
-
-.ep-play.wanted {
-	opacity: 0.55;
-	cursor: default;
 }
 
 .still {

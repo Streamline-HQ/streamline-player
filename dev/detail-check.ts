@@ -31,13 +31,12 @@ const movie = (id: number, name: string, genres: string[], media?: string): Titl
 	added_at: "2026-10-01T00:00:00Z",
 	media_files: media ? [{ id: media }] : undefined,
 });
-const ep = (id: number, number: number, has_file = true): Episode => ({
+const ep = (id: number, number: number): Episode => ({
 	id,
 	number,
 	title: `E${number}`,
 	overview: "",
 	runtime: 50,
-	has_file,
 	media_file_id: `m${id}`,
 });
 const show: Title = {
@@ -56,7 +55,6 @@ const show: Title = {
 				ep(16, 6),
 				ep(17, 7),
 				ep(18, 8),
-				ep(19, 9, false),
 			],
 		},
 	],
@@ -87,23 +85,14 @@ const p = primaryAction(show, "series", watch);
 eq([p?.season, p?.episode, p?.label], [2, 4, "resume"]);
 const all = must(show.seasons)
 	.flatMap((s) => s.episodes)
-	.filter((e) => e.has_file)
 	.map((e) => row(e.media_file_id, 100, true));
 const done = primaryAction(show, "series", all);
 eq([done?.season, done?.episode, done?.label], [1, 1, "play"]);
 const fresh = primaryAction(show, "series", [row("m1", 100, true), row("m2", 100, true)]);
 eq([fresh?.season, fresh?.episode, fresh?.label], [1, 3, "play"]);
-eq(
-	primaryAction(
-		{ ...show, seasons: [{ number: 1, name: "", episodes: [ep(1, 1, false)] }] },
-		"series",
-		[],
-	),
-	null,
-);
+eq(primaryAction({ ...show, seasons: [] }, "series", []), null);
 
 const s2 = must(must(show.seasons)[1]).episodes;
-eq(episodeState(must(s2[8]), watch), "wanted");
 eq(episodeState(must(s2[0]), watch), "watched");
 eq(episodeState(must(s2[3]), watch), "progress");
 eq(episodeState(must(s2[4]), watch), "unwatched");

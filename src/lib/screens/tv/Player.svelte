@@ -54,7 +54,7 @@ async function load(k: Kind, i: number, ep: number | null, wantsResume: boolean)
 	const at = eps.findIndex((e) => e.id === ep);
 	const e = eps[at];
 	if (!e) throw new Error(`no episode ${ep}`);
-	const following = eps[at + 1]?.has_file ? eps[at + 1] : undefined;
+	const following = eps[at + 1];
 	const still = artwork("series", i, "backdrop");
 	season = e.season;
 	return {

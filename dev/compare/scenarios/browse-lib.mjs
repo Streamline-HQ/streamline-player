@@ -294,8 +294,6 @@ export async function detail(ctx, side) {
   out.show.langClosed = await app.locator('.detail [role="dialog"]').count();
   await app.goto(`${side.url}/detail/series/4?s=2`);
   await wait(2500);
-  await shot(`${side.target}-detail-wanted`);
-  out.wanted = { states: await app.locator(".detail .ep").evaluateAll((els) => els.map((e) => e.getAttribute("data-state"))), text: await text(app.locator('.detail .ep[data-state="wanted"]')), playable: await app.locator('.detail .ep[data-state="wanted"] .play-ep').count() };
   await app.locator(".detail .play-ep").first().click();
   await wait(1500);
   out.show.playUrl = await pathOf(app);

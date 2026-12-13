@@ -137,8 +137,6 @@
 	"detail_subs_none": "No subs",
 	"detail_technical": "Technical details",
 	"detail_tracks_formats": "{count} tracks · {formats}",
-	"detail_wanted": "Wanted",
-	"detail_wanted_synopsis": "Not in your library yet. Streamline is searching for a release.",
 	"detail_watched": "Watched",
 	"dl_ask_body": "{episodes} · {size} come off this device. You can download them again any time.",
 	"dl_ask_title": "Remove {title}?",

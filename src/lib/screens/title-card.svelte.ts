@@ -43,7 +43,7 @@ async function sampleMedia(kind: Kind, t: Title) {
 	const d = kind === "series" && t.seasons ? t : await fetchTitle(kind, t.id);
 	return kind === "movies"
 		? d.media_files?.[0]?.id
-		: d.seasons?.flatMap((s) => s.episodes).find((e) => e.has_file)?.media_file_id;
+		: d.seasons?.flatMap((s) => s.episodes)[0]?.media_file_id;
 }
 
 export async function openCardLang(kind: Kind, t: Title, el: HTMLElement) {
@@ -86,12 +86,10 @@ async function targetsOf(kind: Kind, t: Title) {
 	return kind === "movies"
 		? (d.media_files ?? []).slice(0, 1).map((f) => ({ media: f.id, ref: { movie_id: t.id } }))
 		: (d.seasons ?? []).flatMap((s) =>
-				s.episodes
-					.filter((e) => e.has_file)
-					.map((e) => ({
-						media: e.media_file_id,
-						ref: { series_id: t.id, season: s.number, episode_id: e.id },
-					})),
+				s.episodes.map((e) => ({
+					media: e.media_file_id,
+					ref: { series_id: t.id, season: s.number, episode_id: e.id },
+				})),
 			);
 }
 
@@ -200,7 +198,7 @@ export function downloadButton(kind: Kind, t: Title) {
 		};
 	}
 	const files = (t.seasons ?? []).flatMap((s) =>
-		s.episodes.filter((e) => e.has_file).map((e) => ({ ...e, season: s.number })),
+		s.episodes.map((e) => ({ ...e, season: s.number })),
 	);
 	if (!files.length) return undefined;
 	const keys = files.map((e) => episodeKey(t, e));
