@@ -259,6 +259,9 @@ export class Playback {
 		this.start(this.#item.start);
 		const cueTimer = setInterval(() => this.#updateCue(), 100);
 		const beat = setInterval(() => {
+			// The meter speaks only when its reading moves, so on a steady link nothing else ends the
+			// hold. Without a reading the target would be the original, which a stall just ruled out.
+			if (this.measured !== null) this.#considerStepUp();
 			if (this.session)
 				this.#port
 					.heartbeat(this.session.session_id, this.position, !this.playing)
