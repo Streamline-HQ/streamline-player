@@ -15,6 +15,13 @@ const TILE_WIDTH: u32 = 320;
 const COLS: u32 = 10;
 const ROWS: u32 = 10;
 const INDEX_FILE: &str = "trickplay.json";
+const STILL_FILE: &str = "still.jpg";
+const STILL_WIDTH: u32 = 960;
+/// How far into the file the still is taken: past the titles of a cold open, and early enough to
+/// give little of the episode away.
+const STILL_AT: f64 = 0.2;
+/// The frames `thumbnail` picks the still among, so that it is not a black one or half a fade.
+const STILL_FRAMES: u32 = 48;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tonemap {
@@ -29,6 +36,18 @@ impl Tonemap {
             Self::None => "none",
             Self::Libplacebo => "libplacebo",
             Self::Cpu => "cpu",
+        }
+    }
+
+    /// What a filter chain ends in to come out as SDR, with its leading comma.
+    fn filter(self, width: u32, height: u32) -> String {
+        match self {
+            Self::None => String::new(),
+            Self::Libplacebo => format!(
+                ",format=p010le,{}",
+                placebo_filter(width, height, HdrOut::Tonemap)
+            ),
+            Self::Cpu => format!(",{CPU_TONEMAP}"),
         }
     }
 }
@@ -91,19 +110,7 @@ fn args(
         "fps=1/{INTERVAL}:eof_action=pass,tpad=stop_mode=clone:stop=-1,trim=end_frame={},{scale}",
         tile_count(a)
     );
-    match tonemap {
-        Tonemap::None => {}
-        Tonemap::Libplacebo => {
-            vf.push_str(&format!(
-                ",format=p010le,{}",
-                placebo_filter(TILE_WIDTH, th, HdrOut::Tonemap)
-            ));
-        }
-        Tonemap::Cpu => {
-            vf.push(',');
-            vf.push_str(CPU_TONEMAP);
-        }
-    }
+    vf.push_str(&tonemap.filter(TILE_WIDTH, th));
     vf.push_str(&format!(",tile={COLS}x{ROWS}"));
     let video = a.video.first().map_or(0, |v| v.index);
     let mut args: Vec<String> = ["-nostdin", "-y", "-hide_banner", "-loglevel", "error"]
@@ -137,6 +144,49 @@ fn args(
     );
     args.push(out.join("sheet_%03d.jpg").to_string_lossy().into_owned());
     args
+}
+
+/// One frame of the file at card size, for a player to show where a provider has no picture of
+/// the episode.
+fn still_args(input: &Path, a: &Analysis, tonemap: Tonemap, out: &Path) -> Vec<String> {
+    let ratio = STILL_WIDTH / TILE_WIDTH;
+    let height = tile_height(a).unwrap_or(2) * ratio;
+    let scale = if square_pixels(a) {
+        format!("scale={STILL_WIDTH}:-2")
+    } else {
+        format!("scale={STILL_WIDTH}:{height}")
+    };
+    let vf = format!(
+        "thumbnail={STILL_FRAMES},{scale}{}",
+        tonemap.filter(STILL_WIDTH, height)
+    );
+    let video = a.video.first().map_or(0, |v| v.index);
+    [
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-ss",
+        &format!("{:.3}", a.duration * STILL_AT),
+        "-i",
+        &input.to_string_lossy(),
+        "-map",
+        &format!("0:{video}"),
+        "-an",
+        "-sn",
+        "-vf",
+        &vf,
+        "-frames:v",
+        "1",
+        "-pix_fmt",
+        "yuvj420p",
+        "-q:v",
+        "3",
+        &out.join(STILL_FILE).to_string_lossy(),
+    ]
+    .map(ToOwned::to_owned)
+    .into()
 }
 
 fn index(a: &Analysis, tile_height: u32) -> Result<Value, JobError> {
@@ -217,6 +267,11 @@ pub async fn run(
     // The index goes in last, so a run that stops half way leaves none behind.
     std::fs::write(out.join(INDEX_FILE), value.to_string())?;
     value["tonemap"] = json!(tonemap.name());
+    // The sheets are what the job is for: a file that gives no still keeps them.
+    let still = run_quiet(ffmpeg_bin, &still_args(input, a, tonemap, out)).await?;
+    if !still.0 {
+        tracing::warn!(input = %input.display(), stderr = %still.1, "no still from the file");
+    }
     Ok(value)
 }
 
@@ -351,7 +406,9 @@ esac
             .unwrap();
         assert_eq!(v["tonemap"], "cpu");
         let runs = std::fs::read_to_string(root.join("bin/runs.txt")).unwrap();
-        assert_eq!(runs.lines().count(), 2);
+        let runs: Vec<&str> = runs.lines().collect();
+        assert_eq!(runs.len(), 3);
+        assert!(runs[2].contains("still.jpg") && !runs[2].contains("libplacebo"));
         assert!(out.join("sheet_000.jpg").is_file());
         assert!(!out.join("sheet_007.jpg").exists());
         assert!(out.join("trickplay.json").is_file());
@@ -371,7 +428,7 @@ esac
             .unwrap();
         let runs = std::fs::read_to_string(root.join("bin/runs.txt")).unwrap();
         let runs: Vec<&str> = runs.lines().collect();
-        assert_eq!(runs.len(), 2);
+        assert_eq!(runs.len(), 3);
         assert!(runs[0].contains("-skip_frame nokey"));
         assert!(!runs[1].contains("-skip_frame"));
         assert!(out.join("sheet_000.jpg").is_file());
@@ -477,6 +534,19 @@ esac
             String::from_utf8_lossy(&probe.stdout).trim(),
             format!("3200,{}", 10 * th)
         );
+        let probe = StdCommand::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=width,height",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(out.join("still.jpg"))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&probe.stdout).trim(), "960,540");
         let mut on_disk: Value =
             serde_json::from_slice(&std::fs::read(out.join("trickplay.json")).unwrap()).unwrap();
         on_disk["tonemap"] = json!("none");
@@ -539,6 +609,7 @@ esac
             "{fmt}"
         );
         assert!(!fmt.contains("10"), "{fmt}");
+        assert!(out.join("still.jpg").is_file());
         std::fs::remove_dir_all(clip.parent().unwrap()).ok();
     }
 }
