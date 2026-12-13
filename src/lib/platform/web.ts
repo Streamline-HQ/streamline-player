@@ -266,6 +266,9 @@ useChoicePort({
 
 export const artwork = (kind: Kind, id: number, name: "poster" | "poster-w342" | "backdrop") =>
 	`${streamline}/extensions/player/posters/${kind}/${id}/${name}.jpg`;
+/** An episode's own picture. The server answers its series' backdrop while it has none. */
+export const episodeStill = (id: number) =>
+	`${streamline}/extensions/player/posters/episodes/${id}/backdrop.jpg`;
 export const artworkAt = (path: string) =>
 	`${streamline}/extensions/player/posters/${path.replace(/^\//, "")}`;
 /** An `<img>` cannot send the bearer, so the picture is fetched with it and handed over as a blob URL. */

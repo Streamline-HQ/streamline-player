@@ -23,7 +23,6 @@ export type Ep = {
 	synopsis: string;
 	runtime: string;
 	still: string;
-	pos: string;
 	state: "wanted" | "watched" | "progress" | "unwatched";
 	isNew: boolean;
 	pct: number;
@@ -129,7 +128,7 @@ let {
 			<div class="ep" class:wanted={e.state === "wanted"} data-state={e.state}>
 				<span class="still">
 					<span class="art" style:filter={e.state === "wanted" ? "grayscale(1)" : undefined}>
-						<Art src={e.still} position={e.pos} />
+						<Art src={e.still} />
 					</span>
 					{#if e.state !== "wanted"}
 						<button

@@ -137,6 +137,8 @@ function picture(path: string) {
 }
 export const artwork = (kind: Kind, id: number, name: "poster" | "poster-w342" | "backdrop") =>
 	picture(`${kind}/${id}/${name}.jpg`);
+/** An episode's own picture. The server answers its series' backdrop while it has none. */
+export const episodeStill = (id: number) => picture(`episodes/${id}/backdrop.jpg`);
 /** A picture by the path a download saved it under, as the `artwork` scheme takes it. */
 export const artworkAt = (path: string) => picture(path.replace(/^\//, ""));
 export const myPicture = (version: number) =>

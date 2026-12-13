@@ -31,7 +31,6 @@ import {
 	monogram,
 	runtime,
 	sizeText,
-	stillPos,
 } from "#lib/core/format.ts";
 import { applyWatch, lib, loadLibrary } from "#lib/core/library.svelte.ts";
 import { autoCap, PRESETS, presetOf, rememberedThroughput } from "#lib/core/playback/auto.ts";
@@ -59,6 +58,7 @@ import {
 	canDownload,
 	decisions,
 	deviceInfo,
+	episodeStill,
 	headshot,
 	home,
 	library,
@@ -323,7 +323,6 @@ const episodes = $derived(
 			num: i18n.detail_episode_number({ n: two(e.number) }),
 			title: e.title,
 			runtime: state === "wanted" ? i18n.detail_wanted() : runtime(e.runtime),
-			pos: stillPos(e.number, season),
 			isNew: e.has_file && arrived.has(`${season}:${e.number}`),
 			pct:
 				state === "progress" && w && w.duration_seconds > 0
@@ -637,7 +636,7 @@ function setSeason(n: number) {
 							onclick={() => playEpisode(e.id)}
 						>
 							<span class="still">
-								<Art src={artwork("series", id, "backdrop")} position={e.pos} />
+								<Art src={episodeStill(e.id)} />
 								{#if e.isNew}
 									<span class="new">{i18n.home_new()}</span>
 								{/if}

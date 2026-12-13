@@ -111,7 +111,7 @@ paths:
       - name: kind
         in: path
         required: true
-        schema: { type: string, enum: [movies, series, people] }
+        schema: { type: string, enum: [movies, series, episodes, people] }
       - name: id
         in: path
         required: true
@@ -119,7 +119,7 @@ paths:
       - name: file
         in: path
         required: true
-        description: poster.jpg or backdrop.jpg for a title, photo.jpg for a person.
+        description: poster.jpg or backdrop.jpg for a title, photo.jpg for a person. An episode has backdrop.jpg only, a picture of that episode; while the server has none it answers the backdrop of the series.
         schema: { type: string }
     get:
       operationId: getArtwork

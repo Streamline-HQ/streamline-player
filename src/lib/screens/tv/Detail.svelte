@@ -18,10 +18,10 @@ import {
 	meta,
 	pct,
 	runtime,
-	stillPos,
 } from "#lib/core/format.ts";
 import {
 	artwork,
+	episodeStill,
 	headshot,
 	decisions,
 	network as whereAmI,
@@ -399,10 +399,9 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 							>
 								<span class="still">
 									<img
-										src={artwork("series", id, "backdrop")}
+										src={episodeStill(e.id)}
 										alt=""
 										loading="lazy"
-										style:object-position={stillPos(e.number, curSeason)}
 										style:filter={e.has_file ? "none" : "grayscale(1)"}
 										onerror={orPoster(artwork("series", id, "poster"))}
 									>

@@ -1862,6 +1862,24 @@ class Handler(BaseHTTPRequestHandler):
             r"/extensions/player/posters/(movies|series|people)/([\w-]+)/(poster|poster-w342|backdrop|photo)\.jpg",
             self.path,
         )
+        still = re.fullmatch(r"/extensions/player/posters/episodes/(\d+)/backdrop\.jpg", self.path)
+        if still:
+            # No picture of an episode here: every one gets the answer for an episode that has none.
+            show = next(
+                (
+                    s
+                    for s in SERIES
+                    for season in s["seasons"]
+                    for e in season["episodes"]
+                    if str(e["id"]) == still[1]
+                ),
+                None,
+            )
+            path = art("series", str(show["id"]), "backdrop") if show else None
+            if not path:
+                return self.reply(404, {"error": {"code": "not_found"}})
+            with open(path, "rb") as image:
+                return self.image(image.read(), "image/jpeg")
         if m:
             if not ART_ON["on"] or (m[1] == "people") != (m[3] == "photo"):
                 path = None

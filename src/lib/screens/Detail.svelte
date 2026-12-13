@@ -26,7 +26,6 @@ import {
 	monogram,
 	runtime,
 	sizeText,
-	stillPos,
 } from "#lib/core/format.ts";
 import { clickGroup, clickOne } from "#lib/core/download-ask.svelte.ts";
 import {
@@ -88,6 +87,7 @@ import { watchInfo } from "#lib/core/watch-info.ts";
 import {
 	artwork,
 	canDownload,
+	episodeStill,
 	decisions,
 	deviceInfo,
 	headshot,
@@ -432,8 +432,7 @@ const episodes = $derived<Ep[]>(
 			title: e.title,
 			synopsis: state === "wanted" ? i18n.detail_wanted_synopsis() : e.overview,
 			runtime: runtime(e.runtime),
-			still: artwork("series", id, "backdrop"),
-			pos: stillPos(e.number, season),
+			still: episodeStill(e.id),
 			state,
 			isNew,
 			pct:
