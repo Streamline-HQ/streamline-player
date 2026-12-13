@@ -945,6 +945,7 @@ pub fn run() {
                 .read_timeout(std::time::Duration::from_secs(30));
             let http = with_roots(http);
             app.manage(Pictures::default());
+            app.manage(update::Updater::default());
             app.manage(Api {
                 http: http.build().expect("the default TLS backend builds"),
                 app: app.handle().clone(),
@@ -1060,6 +1061,9 @@ pub fn run() {
             stop_session,
             heartbeat,
             reachable,
+            update::update_check,
+            update::update_download,
+            update::update_install,
             #[cfg(target_os = "android")]
             metered,
             #[cfg(downloads)]
