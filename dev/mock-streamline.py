@@ -17,8 +17,8 @@ own file. --art points at p/<slug>.jpg and b/<slug>.jpg artwork, and c/<person>.
 
 Server settings (/extensions/player/admin) answers 403 to a member (--role member, or POST /dev/role/member|admin).
 --demo-admin serves the design's sample; --read-only locks the engine's settings. Settings are the engine's four keys,
-held here unless --engine-settings forwards them (and the restart) to the engine, and the player's own six
-(engine.url, engine.public_url, player.url, player.origins, player.app_links, network.home), which apply at once; --player-url
+held here unless --engine-settings forwards them (and the restart) to the engine, and the player's own seven
+(engine.url, engine.public_url, player.url, player.origins, player.app_links, network.home, markers.theintrodb), which apply at once; --player-url
 is the first value of player.url. An admin restart takes the engine down for ten seconds (--restart-hangs: for ever, until
 POST /dev/admin/restart/finish): the overview then says `engine.reachable: false`, the engine's settings are absent, and the players
 learn of it as server_restarting. POST /dev/admin/fail/save|action makes every admin write of that kind answer 500
@@ -902,6 +902,7 @@ SETTING_DEFAULTS = {
     "player.origins": [],
     "player.app_links": [],
     "network.home": [],
+    "markers.theintrodb": False,
 }
 ENGINE_KEYS = {
     "transcoding.hw_accel": "hw_accel",
@@ -962,7 +963,7 @@ def valid_entry(key, entry):
 def valid_setting(key, value):
     if key == "transcoding.hw_accel":
         return isinstance(value, str) and value in {"auto", "none", "vaapi"}
-    if key == "stream.tonemap":
+    if key in {"stream.tonemap", "markers.theintrodb"}:
         return isinstance(value, bool)
     if key == "stream.max_live":
         return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 8

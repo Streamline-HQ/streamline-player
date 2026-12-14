@@ -128,9 +128,9 @@ try {
 	}
 
 	const settings = await get<AdminSettings>(`${a}/settings`);
-	eq(Object.keys(settings.values).length, 10);
+	eq(Object.keys(settings.values).length, 11);
 	eq(Object.values(settings.owners).filter((o) => o === "engine").length, 4);
-	eq(Object.values(settings.owners).filter((o) => o === "player").length, 6);
+	eq(Object.values(settings.owners).filter((o) => o === "player").length, 7);
 	same(settings.read_only, { engine: false, player: false });
 	if (kind === "mock") {
 		eq(settings.pending.length, 0);

@@ -1077,7 +1077,10 @@ export function sections(
 			block({
 				title: w.t("blk_ready"),
 				desc: w.t("blk_ready_desc"),
-				rows: [openRow("folder", w.t("open_import"), w.t("open_import_desc"), "/settings/library")],
+				rows: [
+					setting("toggle", "markers.theintrodb"),
+					openRow("folder", w.t("open_import"), w.t("open_import_desc"), "/settings/library"),
+				],
 			}),
 		],
 	};

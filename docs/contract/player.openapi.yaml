@@ -1469,7 +1469,7 @@ components:
       properties:
         values:
           type: object
-          description: "The engine's keys transcoding.hw_accel, transcoding.hw_device, stream.tonemap and stream.max_live (absent while the engine cannot be reached), and the player's engine.url, engine.public_url, player.url (strings), player.origins, player.app_links and network.home (string arrays)."
+          description: "The engine's keys transcoding.hw_accel, transcoding.hw_device, stream.tonemap and stream.max_live (absent while the engine cannot be reached), and the player's engine.url, engine.public_url, player.url (strings), player.origins, player.app_links and network.home (string arrays) and markers.theintrodb (boolean)."
           additionalProperties: { $ref: "#/components/schemas/SettingValue" }
         owners:
           type: object
