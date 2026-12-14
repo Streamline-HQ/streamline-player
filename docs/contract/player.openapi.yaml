@@ -190,6 +190,60 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         default: { $ref: "#/components/responses/Error" }
+  /langchoices:
+    get:
+      operationId: listLangChoices
+      description: The audio and subtitle choices the account made, per title, season and episode. Detail and the player read them at launch, so a choice made on one device applies on the others.
+      responses:
+        "200":
+          description: Every choice of the user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/LangChoice" }
+        default: { $ref: "#/components/responses/Error" }
+  /langchoices/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        description: The title the choice is for, then optionally a season and an episode, as `movies:12`, `series:7`, `series:7:2` or `series:7:2:5`.
+        schema: { type: string, pattern: "^(movies:\\d+|series:\\d+(:\\d+){0,2})$" }
+    put:
+      operationId: setLangChoice
+      description: The language picker on Detail and a pick in the player. Setting a choice drops the narrower ones under its key, so a series-wide choice replaces the per-season and per-episode ones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audio, subs]
+              properties:
+                audio: { type: string, maxLength: 64 }
+                subs: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: The choice as stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LangChoice" }
+        "400":
+          description: A body without `audio` and `subs`, or with one over 64 characters. `error.code` is `invalid_request`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: A key that names no title. `error.code` is `not_found`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
   /me:
     get:
       operationId: getMe
@@ -1096,6 +1150,13 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    LangChoice:
+      type: object
+      required: [key, audio, subs]
+      properties:
+        key: { type: string, description: "`movies:{id}`, `series:{id}`, `series:{id}:{season}` or `series:{id}:{season}:{episode}`." }
+        audio: { type: string, description: A language's English name. }
+        subs: { type: string, description: "`off`, `forced` (the track that goes with the audio) or a language's English name." }
     ErrorBody:
       type: object
       required: [code]

@@ -719,7 +719,17 @@ def engine(method, path, body=None):
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b"null")
     except OSError:
-        return 503, {"code": "engine_unreachable", "message": f"no engine at {args.engine}"}
+        return 503, {"message": f"no engine at {args.engine}"}
+
+
+def from_engine(st, resp):
+    """An engine's failure as the extension hands it to a player: its fields inside `error`."""
+    if st < 400:
+        return st, resp
+    e = resp if isinstance(resp, dict) else {}
+    if st == 401 or not e.get("code"):
+        return 503, {"error": {"code": "engine_unavailable"}}
+    return st, {"error": {k: e[k] for k in ("code", "message", "retry_after", "need") if e.get(k)}}
 
 
 def job_id(kind, path):
@@ -2103,8 +2113,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if path in ANALYSIS:
                 b["analysis"] = ANALYSIS[path]
-            st, resp = engine("POST", "/v1/decisions", {"path": path, **b})
-            return self.reply(st, resp)
+            return self.reply(*from_engine(*engine("POST", "/v1/decisions", {"path": path, **b})))
         if self.path == "/extensions/player/playback/sessions":
             b = self.body()
             media_id = b.pop("media_id", None)
@@ -2118,7 +2127,7 @@ class Handler(BaseHTTPRequestHandler):
             st, resp = engine("POST", "/v1/sessions", {"session_id": sid, "path": path, **b})
             if st < 300:
                 LAST_BEAT[sid] = time.monotonic()
-            return self.reply(st, with_url(sid, resp) if st < 300 else resp)
+            return self.reply(*(st, with_url(sid, resp)) if st < 300 else from_engine(st, resp))
         m = re.fullmatch(r"/extensions/player/playback/sessions/([0-9a-f]{32})/progress", self.path)
         if m:
             if m[1] in STOPPED:
@@ -2311,7 +2320,7 @@ class Handler(BaseHTTPRequestHandler):
         if not m:
             return self.reply(404, {"error": {"code": "not_found"}})
         st, resp = engine("PATCH", f"/v1/sessions/{m[1]}", self.body())
-        self.reply(st, with_url(m[1], resp) if st < 300 else resp)
+        self.reply(*(st, with_url(m[1], resp)) if st < 300 else from_engine(st, resp))
 
     def do_DELETE(self):
         if self.refused():
@@ -2339,8 +2348,7 @@ class Handler(BaseHTTPRequestHandler):
         if not m:
             return self.reply(404, {"error": {"code": "not_found"}})
         LAST_BEAT.pop(m[1], None)
-        st, resp = engine("DELETE", f"/v1/sessions/{m[1]}")
-        self.reply(st, resp)
+        self.reply(*from_engine(*engine("DELETE", f"/v1/sessions/{m[1]}")))
 
 
 def reap_silent():
