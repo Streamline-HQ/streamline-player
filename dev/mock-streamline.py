@@ -777,9 +777,10 @@ def prepare_season(paths):
 def markers(media_id, path):
     if args.demo_markers and "episode_id" in REFS.get(media_id, {}):
         duration = ANALYSIS.get(path, {}).get("duration", 0)
-        return {"intro": [2, 7], "credits": [duration - 8, duration]}
+        return {"intro": [2, 7], "credits": [[duration - 8, duration]]}
     found = MARKERS.get(path, {})
-    return {"intro": found.get("intro"), "credits": found.get("credits")}
+    credits = found.get("credits")
+    return {"intro": found.get("intro"), "credits": [credits] if credits else []}
 
 
 def media_url(job, name):

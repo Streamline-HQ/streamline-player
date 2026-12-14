@@ -1289,7 +1289,7 @@ mod tests {
                 valid_from: 0,
                 tracks: json!({
                     "preparing": false, "container": "mkv", "video": null, "chapters": [],
-                    "markers": { "intro": null, "credits": null },
+                    "markers": { "intro": null, "credits": [] },
                     "audio": [{ "index": 1 }, { "index": 2 }],
                     "subtitles": [], "fonts": [], "trickplay": { "url": "x" },
                 }),
@@ -1886,7 +1886,7 @@ mod tests {
             &fake,
             json!({
                 "preparing": false, "container": "mkv", "video": null, "chapters": [],
-                "markers": { "intro": null, "credits": null },
+                "markers": { "intro": null, "credits": [] },
                 "audio": [{ "index": 1 }],
                 "subtitles": [{ "index": 3, "files": { "vtt": format!("{base}/media/j/3.vtt?exp=1&sig=ab") } }],
                 "fonts": [format!("{base}/media/j/fonts/A.ttf?exp=1&sig=ab")], "trickplay": null,
@@ -1934,7 +1934,7 @@ mod tests {
             &fake,
             json!({
                 "preparing": false, "container": "mkv", "video": null, "chapters": [],
-                "markers": { "intro": null, "credits": null },
+                "markers": { "intro": null, "credits": [] },
                 "audio": [{ "index": 1 }],
                 "subtitles": [
                     { "index": 3, "files": { "ass": format!("{base}/media/j/../../x.ass?exp=1&sig=ab"), "../evil": format!("{base}/media/j/e.vtt") } },
@@ -1988,7 +1988,7 @@ mod tests {
             &fake,
             json!({
                 "preparing": true, "container": "mkv", "video": null, "chapters": [],
-                "markers": { "intro": null, "credits": null },
+                "markers": { "intro": null, "credits": [] },
                 "audio": [{ "index": 1 }, { "index": 2 }],
                 "subtitles": [
                     { "index": 3, "files": { "vtt": format!("{base}/media/j/3.vtt?exp=1&sig=ab") } },

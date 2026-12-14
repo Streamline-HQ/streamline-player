@@ -170,7 +170,7 @@
       const e = dl.items.find((i) => i.key === key && i.state === "done");
       if (!e) return null;
       const t = dl.reachable ? await call("GET", `/playback/media/${e.media_id}/tracks`).catch(() => ({})) : {};
-      const saved = { preparing: false, container: "mkv", video: { codec: "h264", width: 1920, height: 1080 }, chapters: [], markers: { intro: null, credits: null }, audio: [{ index: 0, codec: "aac", channels: 2, language: "eng", default: true }], subtitles: [], fonts: [], trickplay: null };
+      const saved = { preparing: false, container: "mkv", video: { codec: "h264", width: 1920, height: 1080 }, chapters: [], markers: { intro: null, credits: [] }, audio: [{ index: 0, codec: "aac", channels: 2, language: "eng", default: true }], subtitles: [], fonts: [], trickplay: null };
       return { url: window.__localUrl || `/downloads/${key.replace(/:/g, "-")}/video.mkv`, tracks: { ...saved, ...t, ...(window.__tracks || {}) }, position: e.offline?.position || 0 };
     },
     note_offline: ({ key, position, done }) => { dl.log.push({ call: "note", key, position, done }); dlSet(key, (e) => { e.offline = { position, done, at: new Date().toISOString() }; if (done) e.watched = true; }); return null; },

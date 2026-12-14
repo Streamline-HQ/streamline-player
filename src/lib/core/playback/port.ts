@@ -88,7 +88,7 @@ export type Tracks = {
 		dv?: unknown;
 	} | null;
 	chapters: { start: number; end: number; title: string }[];
-	markers: { intro: [number, number] | null; credits: [number, number] | null };
+	markers: { intro: [number, number] | null; credits: [number, number][] };
 	audio: AudioTrack[];
 	subtitles: SubTrack[];
 	fonts: string[];

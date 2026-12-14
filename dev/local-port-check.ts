@@ -14,7 +14,7 @@ const tracks: Tracks = {
 	container: "mkv",
 	video: { codec: "hevc", width: 3840, height: 2160 },
 	chapters: [],
-	markers: { intro: null, credits: null },
+	markers: { intro: null, credits: [] },
 	audio: [{ index: 2, codec: "eac3", channels: 6, language: "eng", default: true }],
 	subtitles: [
 		{
