@@ -1,0 +1,828 @@
+//! The end credits of one file, from what it shows: for a movie, or an episode with no other episode
+//! to compare its audio with.
+//!
+//! Every second of the tail goes through a text detector. Credits are found in two ways: seconds
+//! full of lines, from a fitted probability; and names coming one after the other over pictures,
+//! from their rhythm, as long as the subtitles say that nobody speaks meanwhile.
+
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::{Arc, LazyLock};
+
+use serde::{Deserialize, Serialize};
+use tokio::process::Command;
+use tract_onnx::prelude::*;
+
+use super::{JobError, lower_priority};
+use crate::analysis::Analysis;
+use crate::config::Config;
+
+/// Raised whenever a change can move a segment, so Streamline asks every file again.
+pub const CREDITS_VERSION: u32 = 1;
+
+const TAIL_SHARE: f64 = 0.25;
+const MAX_WINDOW_SECS: f64 = 1200.0;
+/// Read one piece at a time: the frames of twenty minutes are 500 MB.
+const PIECE_SECS: f64 = 60.0;
+/// Both sides are multiples of 32, as the text detector wants.
+const FRAME_W: usize = 480;
+const FRAME_H: usize = 288;
+const FRAME_BYTES: usize = FRAME_W * FRAME_H * 3;
+const BLACK_LUMA: u32 = 28;
+const MIN_CREDITS_SECS: usize = 15;
+const MAX_CREDITS_SECS: usize = 900;
+/// Read before a hint, for the film that leads to it.
+const HINT_MARGIN_SECS: f64 = 90.0;
+const END_SLACK_SECS: f64 = 2.0;
+const NEAR_SECS: usize = 10;
+
+/// Per-second weights of the credits probability, in the order of `Second::features`, then the bias.
+/// Fitted by `credits-eval --fit` on 10 films and 10 episodes (2026-12-16), read without their
+/// hints: the weight of a hint is set by hand.
+pub const WEIGHTS: [f32; FEATURES + 1] = [2.08, 2.96, 6.32, 4.68, -1.45, 2.0, -3.41];
+pub const FEATURES: usize = 6;
+/// How likely seconds must be to count as credits, and how likely some of them must be for the
+/// stretch to be kept: credits open and close on a few names, which alone prove nothing.
+const LIKELY: f32 = 0.6;
+const SURE: f32 = 0.8;
+const MIN_SURE_SECS: usize = 10;
+/// What going from film to credits or back costs, in log-odds: about the weight of three sure
+/// seconds.
+const SWITCH_COST: f32 = 15.0;
+
+/// Names over pictures: text with nobody speaking at least this often,
+const RHYTHM_GAP_SECS: usize = 6;
+/// for at least this long,
+const RHYTHM_MIN_SECS: usize = 40;
+/// and a new card at least once in this many seconds (a shop sign in a scene stays the same).
+const RHYTHM_CARD_SECS: usize = 10;
+/// Two stretches this close are one.
+const MERGE_GAP_SECS: usize = 8;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Candidate {
+    pub span: [f64; 2],
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Found {
+    pub span: [f64; 2],
+    pub source: String,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Credits {
+    pub version: u32,
+    pub path: String,
+    pub credits: Vec<Found>,
+}
+
+/// What one second of the tail shows, each in 0..1.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Second {
+    pub black: f32,
+    /// How many lines of text there are, on a log scale.
+    pub lines: f32,
+    /// The share of the picture under text, ten times over.
+    pub area: f32,
+    /// The means of `lines` and `area` over the seconds around: cards come and go, credits stay.
+    pub lines_near: f32,
+    pub area_near: f32,
+    /// 1 when the text is not where it was the last time there was some.
+    pub card: f32,
+    pub dialogue: f32,
+    /// Inside a span the caller gave as a hint.
+    pub hinted: f32,
+}
+
+impl Second {
+    pub fn features(&self) -> [f32; FEATURES] {
+        [
+            self.black,
+            self.lines,
+            self.lines_near,
+            self.area_near,
+            self.dialogue,
+            self.hinted,
+        ]
+    }
+
+    pub fn probability(&self, weights: &[f32; FEATURES + 1]) -> f32 {
+        let z = self
+            .features()
+            .iter()
+            .zip(weights)
+            .map(|(f, w)| f * w)
+            .sum::<f32>()
+            + weights[FEATURES];
+        1.0 / (1.0 + (-z).exp())
+    }
+}
+
+/// The seconds of the tail, from `start` on.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Tail {
+    pub start: f64,
+    pub duration: f64,
+    pub seconds: Vec<Second>,
+}
+
+pub async fn run(
+    cfg: &Config,
+    path: &str,
+    analysis: &Analysis,
+    candidates: &[Candidate],
+    progress: &(dyn Fn(f32) + Send + Sync),
+) -> Result<Credits, JobError> {
+    let candidates = with_chapters(analysis, candidates);
+    let tail = read_tail(cfg, path, analysis, &candidates, progress).await?;
+    Ok(Credits {
+        version: CREDITS_VERSION,
+        path: path.to_owned(),
+        credits: segments(&tail, &WEIGHTS, &candidates),
+    })
+}
+
+/// The caller's candidates, and the credits a chapter is named after.
+fn with_chapters(analysis: &Analysis, candidates: &[Candidate]) -> Vec<Candidate> {
+    let mut out = candidates.to_vec();
+    if let (_, Some(span)) = super::intro::from_chapters(&analysis.chapters) {
+        out.push(Candidate {
+            span,
+            source: "chapters".into(),
+        });
+    }
+    out
+}
+
+pub async fn read_tail(
+    cfg: &Config,
+    path: &str,
+    analysis: &Analysis,
+    candidates: &[Candidate],
+    progress: &(dyn Fn(f32) + Send + Sync),
+) -> Result<Tail, JobError> {
+    let duration = analysis.duration;
+    let input = cfg.path_map.rewrite(path);
+    let earliest = candidates
+        .iter()
+        .map(|c| c.span[0] - HINT_MARGIN_SECS)
+        .fold(f64::INFINITY, f64::min);
+    let start = (duration * (1.0 - TAIL_SHARE))
+        .max(duration - MAX_WINDOW_SECS)
+        .max(duration / 2.0)
+        .min(earliest)
+        .max(0.0)
+        .floor();
+    let mut tail = Tail {
+        start,
+        duration,
+        seconds: vec![Second::default(); (duration - start).ceil().max(0.0) as usize],
+    };
+    if analysis.video.is_empty() || tail.seconds.is_empty() {
+        return Ok(tail);
+    }
+
+    let cues = dialogue(&cfg.ffmpeg(), &input, analysis, start).await;
+    let mut cards = Cards::default();
+    let mut from = start;
+    while from < duration {
+        let length = PIECE_SECS.min(duration - from);
+        let frames = frames(&cfg.ffmpeg(), &input, from, length).await?;
+        let seen: Vec<Second>;
+        (seen, cards) = tokio::task::spawn_blocking(move || {
+            let seen = (frames.as_chunks::<FRAME_BYTES>().0.iter())
+                .map(|f| cards.read(f))
+                .collect::<Result<_, _>>()?;
+            Ok::<_, JobError>((seen, cards))
+        })
+        .await
+        .map_err(|e| JobError::Invalid(e.to_string()))??;
+        let first = (from - start) as usize;
+        for (i, slot) in (tail.seconds[first..].iter_mut())
+            .take(PIECE_SECS as usize)
+            .enumerate()
+        {
+            let at = from + i as f64;
+            *slot = Second {
+                dialogue: f32::from(cues.iter().any(|c| c.0 <= at + 1.0 && at < c.1)),
+                hinted: f32::from(candidates.iter().any(|c| c.span[0] <= at && at < c.span[1])),
+                ..seen.get(i).copied().unwrap_or_default()
+            };
+        }
+        from += length;
+        progress(((from - start) / (duration - start)) as f32);
+    }
+    look_around(&mut tail.seconds);
+    Ok(tail)
+}
+
+fn look_around(seconds: &mut [Second]) {
+    let near: Vec<(f32, f32)> = (0..seconds.len())
+        .map(|i| {
+            let around =
+                &seconds[i.saturating_sub(NEAR_SECS)..(i + NEAR_SECS + 1).min(seconds.len())];
+            let mean =
+                |of: fn(&Second) -> f32| around.iter().map(of).sum::<f32>() / around.len() as f32;
+            (mean(|s| s.lines), mean(|s| s.area))
+        })
+        .collect();
+    for (s, (lines, area)) in seconds.iter_mut().zip(near) {
+        s.lines_near = lines;
+        s.area_near = area;
+    }
+}
+
+/// Turns the tail's seconds into credits segments.
+pub fn segments(
+    tail: &Tail,
+    weights: &[f32; FEATURES + 1],
+    candidates: &[Candidate],
+) -> Vec<Found> {
+    let probs: Vec<f32> = tail
+        .seconds
+        .iter()
+        .map(|s| s.probability(weights))
+        .collect();
+    let sure = credits_runs(&probs, SURE);
+    let mut spans: Vec<(usize, usize)> = credits_runs(&probs, LIKELY)
+        .into_iter()
+        .filter(|&(a, b)| {
+            let sure: usize = (sure.iter())
+                .map(|&(c, d)| b.min(d).saturating_sub(a.max(c)))
+                .sum();
+            sure >= MIN_SURE_SECS
+        })
+        .filter_map(|(a, b)| within_text(tail, &probs, a, b))
+        .filter(|(a, b)| b - a >= MIN_CREDITS_SECS)
+        .chain(rhythm_runs(&tail.seconds))
+        .collect();
+    spans.sort_unstable();
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (a, b) in spans {
+        match merged.last_mut() {
+            Some(last) if a <= last.1 + MERGE_GAP_SECS => last.1 = last.1.max(b),
+            _ => merged.push((a, b)),
+        }
+    }
+
+    merged
+        .into_iter()
+        .filter(|(a, b)| b - a <= MAX_CREDITS_SECS)
+        .map(|(a, b)| {
+            let start = tail.start + a as f64;
+            let mut end = tail.start + b as f64;
+            if end >= tail.duration - END_SLACK_SECS {
+                end = tail.duration;
+            }
+            let source = candidates
+                .iter()
+                .find(|c| c.span[0] < end && start < c.span[1])
+                .map_or("signal", |c| c.source.as_str());
+            Found {
+                span: [start, end],
+                source: source.to_owned(),
+                confidence: f64::from(probs[a..b].iter().sum::<f32>()) / (b - a) as f64,
+            }
+        })
+        .collect()
+}
+
+/// The run from its first sure text to its last: the means over the seconds around carry it ten
+/// seconds into the scenes before and after. One that ends with the file keeps its end.
+fn within_text(tail: &Tail, probs: &[f32], a: usize, b: usize) -> Option<(usize, usize)> {
+    let text = |&i: &usize| tail.seconds[i].lines > 0.0 && probs[i] >= SURE;
+    let first = (a..b).find(text)?;
+    let last = (a..b).rfind(text)? + 1;
+    let to_the_end = tail.start + b as f64 >= tail.duration - END_SLACK_SECS;
+    Some((first, if to_the_end { b } else { last }))
+}
+
+/// The stretches where names keep coming and nobody speaks. Without subtitles nothing tells them
+/// from a scene in front of shop windows, so there are none.
+fn rhythm_runs(seconds: &[Second]) -> Vec<(usize, usize)> {
+    if seconds.iter().all(|s| s.dialogue == 0.0) {
+        return Vec::new();
+    }
+    let mut runs: Vec<(usize, usize)> = Vec::new();
+    for (i, s) in seconds.iter().enumerate() {
+        if s.lines == 0.0 || s.dialogue > 0.0 {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(last) if i < last.1 + RHYTHM_GAP_SECS => last.1 = i + 1,
+            _ => runs.push((i, i + 1)),
+        }
+    }
+    runs.retain(|&(a, b)| {
+        let cards = seconds[a..b].iter().filter(|s| s.card > 0.0).count();
+        b - a >= RHYTHM_MIN_SECS && cards * RHYTHM_CARD_SECS >= b - a
+    });
+    runs
+}
+
+/// The likeliest split of the seconds into film and credits (Viterbi over the two), as the runs of
+/// credits in it. A second speaks for credits from `threshold` on.
+fn credits_runs(probs: &[f32], threshold: f32) -> Vec<(usize, usize)> {
+    let logit = |p: f32| (p / (1.0 - p)).ln();
+    let (mut film, mut credits) = (0.0f32, -SWITCH_COST);
+    let mut from_credits: Vec<[bool; 2]> = Vec::with_capacity(probs.len());
+    for &p in probs {
+        let gain = logit(p.clamp(0.001, 0.999)) - logit(threshold);
+        let (stop, start) = (credits - SWITCH_COST, film - SWITCH_COST);
+        from_credits.push([stop > film, credits >= start]);
+        (film, credits) = (film.max(stop), credits.max(start) + gain);
+    }
+    let mut on = credits > film;
+    let mut runs = Vec::new();
+    let mut end = probs.len();
+    for i in (0..probs.len()).rev() {
+        let before = from_credits[i][usize::from(on)];
+        if on && !before {
+            runs.push((i, end));
+        } else if !on && before {
+            end = i;
+        }
+        on = before;
+    }
+    if on {
+        runs.push((0, end));
+    }
+    runs.reverse();
+    runs
+}
+
+/// One picture a second, in the detector's BGR.
+async fn frames(ffmpeg: &Path, input: &Path, from: f64, length: f64) -> Result<Vec<u8>, JobError> {
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-ss"])
+        .arg(from.to_string())
+        .arg("-t")
+        .arg(length.to_string())
+        .arg("-i")
+        .arg(input)
+        .args([
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-vf",
+            &format!("fps=1,scale={FRAME_W}:{FRAME_H}:flags=area,format=bgr24"),
+            "-f",
+            "rawvideo",
+            "-",
+        ]);
+    output(cmd).await
+}
+
+async fn output(mut cmd: Command) -> Result<Vec<u8>, JobError> {
+    lower_priority(&mut cmd);
+    let out = cmd.stdin(Stdio::null()).kill_on_drop(true).output().await?;
+    if !out.status.success() {
+        return Err(JobError::Ffmpeg {
+            index: 0,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        });
+    }
+    Ok(out.stdout)
+}
+
+static TEXT: LazyLock<Result<Arc<TypedRunnableModel>, String>> = LazyLock::new(|| {
+    let load = || -> TractResult<_> {
+        // The file's own notes on sizes leave them open, which tract cannot match with fixed ones.
+        tract_onnx::onnx()
+            .with_ignore_value_info(true)
+            .with_ignore_output_shapes(true)
+            .model_for_read(&mut &include_bytes!(concat!(env!("OUT_DIR"), "/text_det.onnx"))[..])?
+            .with_input_fact(0, f32::fact([1, 3, FRAME_H, FRAME_W]).into())?
+            .into_optimized()?
+            .into_runnable()
+    };
+    load().map_err(|e| format!("cannot load the text detector: {e:#}"))
+});
+
+/// Where one line of text is, in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Line {
+    x: (usize, usize),
+    y: (usize, usize),
+    pixels: usize,
+}
+
+const GRID: usize = 8;
+const GRID_W: usize = FRAME_W / GRID;
+const GRID_H: usize = FRAME_H / GRID;
+
+/// Reads the frames in turn, and remembers where the last text was.
+#[derive(Default)]
+struct Cards {
+    last: Vec<bool>,
+    since: usize,
+}
+
+impl Cards {
+    fn read(&mut self, bgr: &[u8; FRAME_BYTES]) -> Result<Second, JobError> {
+        let model = TEXT.as_ref().map_err(|e| JobError::Invalid(e.clone()))?;
+        let input =
+            tract_ndarray::Array4::from_shape_fn((1, 3, FRAME_H, FRAME_W), |(_, c, y, x)| {
+                f32::from(bgr[(y * FRAME_W + x) * 3 + c]) / 127.5 - 1.0
+            });
+        let found = model
+            .run(tvec!(input.into_tvalue()))
+            .and_then(|out| {
+                Ok(out[0]
+                    .to_plain_array_view::<f32>()?
+                    .iter()
+                    .copied()
+                    .collect())
+            })
+            .map_err(|e| JobError::Invalid(format!("text detector: {e:#}")))?;
+        let lines = text_lines(found);
+
+        let dark = (bgr.as_chunks::<3>().0.iter())
+            .filter(|[b, g, r]| {
+                (u32::from(*b) * 29 + u32::from(*g) * 150 + u32::from(*r) * 77) / 256 < BLACK_LUMA
+            })
+            .count();
+        let area: usize = lines.iter().map(|l| l.pixels).sum();
+        Ok(Second {
+            black: dark as f32 / (FRAME_W * FRAME_H) as f32,
+            lines: ((1.0 + lines.len() as f32).ln() / 21f32.ln()).min(1.0),
+            area: (area as f32 / (FRAME_W * FRAME_H) as f32 * 10.0).min(1.0),
+            card: f32::from(self.is_new(&lines)),
+            ..Second::default()
+        })
+    }
+
+    fn is_new(&mut self, lines: &[Line]) -> bool {
+        const FORGET_SECS: usize = 12;
+        const SAME_PLACE: f32 = 0.35;
+        self.since += 1;
+        if lines.is_empty() {
+            return false;
+        }
+        let mut now = vec![false; GRID_W * GRID_H];
+        for l in lines {
+            for y in l.y.0 / GRID..l.y.1.div_ceil(GRID) {
+                now[y * GRID_W + l.x.0 / GRID..y * GRID_W + l.x.1.div_ceil(GRID)].fill(true);
+            }
+        }
+        let count = |of: fn(bool, bool) -> bool| {
+            now.iter()
+                .zip(&self.last)
+                .filter(|(a, b)| of(**a, **b))
+                .count() as f32
+        };
+        let new = self.last.is_empty()
+            || self.since > FORGET_SECS
+            || count(|a, b| a && b) < SAME_PLACE * count(|a, b| a || b);
+        self.last = now;
+        self.since = 0;
+        new
+    }
+}
+
+/// The lines in the detector's answer, a probability of text per pixel: its patches of likely
+/// pixels that are long, thin and certain. Stars are too small for that, panels and windows too
+/// square or too faint. Subtitles burnt into the picture are not counted when they are all there is.
+fn text_lines(mut found: Vec<f32>) -> Vec<Line> {
+    const TEXT: f32 = 0.3;
+    const MEAN: f32 = 0.8;
+    const PEAK: f32 = 0.97;
+    const MIN_LENGTH: f64 = 20.0;
+    const MIN_ASPECT: f64 = 2.5;
+    const MAX_HEIGHT: usize = 60;
+    let mut lines = Vec::new();
+    let mut todo = Vec::new();
+    let mut patch = Vec::new();
+    for at in 0..found.len() {
+        if found[at] <= TEXT {
+            continue;
+        }
+        let (mut sum, mut peak) = (0.0, 0.0f32);
+        patch.clear();
+        todo.push(at);
+        while let Some(i) = todo.pop() {
+            if found[i] <= TEXT {
+                continue;
+            }
+            let p = std::mem::take(&mut found[i]);
+            (sum, peak) = (sum + p, peak.max(p));
+            let (x, y) = (i % FRAME_W, i / FRAME_W);
+            patch.push((x, y));
+            todo.extend((x > 0).then(|| i - 1));
+            todo.extend((x + 1 < FRAME_W).then_some(i + 1));
+            todo.extend((y > 0).then(|| i - FRAME_W));
+            todo.extend((y + 1 < FRAME_H).then_some(i + FRAME_W));
+        }
+        let mut line = Line {
+            x: (FRAME_W, 0),
+            y: (FRAME_H, 0),
+            pixels: patch.len(),
+        };
+        for &(x, y) in &patch {
+            line.x = (line.x.0.min(x), line.x.1.max(x + 1));
+            line.y = (line.y.0.min(y), line.y.1.max(y + 1));
+        }
+        let (length, width) = sides(&patch);
+        if sum >= MEAN * patch.len() as f32
+            && peak >= PEAK
+            && length >= MIN_LENGTH
+            && length >= MIN_ASPECT * width
+            && line.y.1 - line.y.0 <= MAX_HEIGHT
+        {
+            lines.push(line);
+        }
+    }
+    let subtitle =
+        |l: &Line| l.y.0 as f32 > 0.72 * FRAME_H as f32 && (l.x.0 + l.x.1).abs_diff(FRAME_W) < 50;
+    if lines.iter().all(subtitle) {
+        lines.clear();
+    }
+    lines
+}
+
+/// The length and width of the rectangle that spreads like these pixels, whatever its slant: credits
+/// are also written askew.
+fn sides(patch: &[(usize, usize)]) -> (f64, f64) {
+    let n = patch.len() as f64;
+    let mean = |of: &dyn Fn(f64, f64) -> f64| {
+        (patch.iter().map(|&(x, y)| of(x as f64, y as f64))).sum::<f64>() / n
+    };
+    let (mx, my) = (mean(&|x, _| x), mean(&|_, y| y));
+    // A pixel is a square, not a point: 1/12 is its own spread.
+    let xx = mean(&|x, _| (x - mx).powi(2)) + 1.0 / 12.0;
+    let yy = mean(&|_, y| (y - my).powi(2)) + 1.0 / 12.0;
+    let xy = mean(&|x, y| (x - mx) * (y - my));
+    let (middle, apart) = ((xx + yy) / 2.0, ((xx - yy) / 2.0).hypot(xy));
+    let side = |spread: f64| (12.0 * spread.max(0.0)).sqrt();
+    (side(middle + apart), side(middle - apart))
+}
+
+const TEXT_CODECS: [&str; 5] = ["subrip", "ass", "ssa", "webvtt", "mov_text"];
+
+/// The spans of the tail's lines of dialogue, from one text subtitle stream, the default one first:
+/// every full stream times the same lines, and each read goes through the whole tail. A stream that
+/// cannot be read only takes the lines away: subtitles are a hint, never needed.
+async fn dialogue(ffmpeg: &Path, input: &Path, analysis: &Analysis, start: f64) -> Vec<(f64, f64)> {
+    let text =
+        |s: &&crate::analysis::SubtitleStream| TEXT_CODECS.contains(&s.codec.as_str()) && !s.forced;
+    let Some(s) = (analysis.subtitles.iter().filter(text))
+        .find(|s| s.default)
+        .or_else(|| analysis.subtitles.iter().find(text))
+    else {
+        return Vec::new();
+    };
+    let mut cmd = Command::new(ffmpeg);
+    cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-ss"])
+        .arg(start.to_string())
+        .arg("-i")
+        .arg(input)
+        .arg("-map")
+        .arg(format!("0:{}", s.index))
+        .args(["-f", "webvtt", "-"]);
+    match output(cmd).await {
+        Ok(vtt) => parse_dialogue(&String::from_utf8_lossy(&vtt))
+            .into_iter()
+            .map(|(a, b)| (a + start, b + start))
+            .collect(),
+        Err(e) => {
+            tracing::warn!(stream = s.index, error = %e, "cannot read subtitles");
+            Vec::new()
+        }
+    }
+}
+
+fn parse_dialogue(vtt: &str) -> Vec<(f64, f64)> {
+    let mut out = Vec::new();
+    let mut lines = vtt.lines();
+    while let Some(line) = lines.next() {
+        let Some((a, b)) = line.split_once(" --> ") else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (
+            vtt_time(a),
+            vtt_time(b.split_whitespace().next().unwrap_or("")),
+        ) else {
+            continue;
+        };
+        let text: String = lines
+            .by_ref()
+            .take_while(|l| !l.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        if is_dialogue(&text) {
+            out.push((a, b));
+        }
+    }
+    out
+}
+
+fn vtt_time(s: &str) -> Option<f64> {
+    let mut secs = 0.0;
+    for part in s.trim().split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    Some(secs)
+}
+
+/// Whether a cue is someone speaking: lyrics between music notes and bracketed sound tags are not.
+fn is_dialogue(text: &str) -> bool {
+    let trimmed = text.trim();
+    let note = |c: char| matches!(c, '♪' | '♫' | '#');
+    if trimmed.starts_with(note) || trimmed.ends_with(note) {
+        return false;
+    }
+    let mut plain = String::new();
+    let mut depth = 0;
+    for c in text.chars() {
+        match c {
+            '<' | '{' | '[' | '(' => depth += 1,
+            '>' | '}' | ']' | ')' => depth = (depth - 1).max(0),
+            _ if depth == 0 => plain.push(c),
+            _ => {}
+        }
+    }
+    plain
+        .chars()
+        .any(|c| c.is_alphanumeric() && !matches!(c, '♪' | '♫' | '#'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tail(mut seconds: Vec<Second>) -> Tail {
+        look_around(&mut seconds);
+        Tail {
+            start: 1000.0,
+            duration: 1000.0 + seconds.len() as f64,
+            seconds,
+        }
+    }
+
+    fn film() -> Second {
+        Second {
+            black: 0.2,
+            dialogue: 1.0,
+            ..Second::default()
+        }
+    }
+
+    fn rolling() -> Second {
+        Second {
+            black: 0.9,
+            lines: 0.8,
+            area: 0.8,
+            ..Second::default()
+        }
+    }
+
+    /// Names over pictures: a card of one or two lines for three seconds, then none for two.
+    fn names(secs: usize) -> Vec<Second> {
+        (0..secs)
+            .map(|i| Second {
+                black: 0.2,
+                lines: if i % 5 < 3 { 0.23 } else { 0.0 },
+                area: if i % 5 < 3 { 0.05 } else { 0.0 },
+                card: f32::from(i % 5 == 0),
+                ..Second::default()
+            })
+            .collect()
+    }
+
+    fn spans(seconds: Vec<Second>) -> Vec<[f64; 2]> {
+        segments(&tail(seconds), &WEIGHTS, &[])
+            .iter()
+            .map(|f| f.span)
+            .collect()
+    }
+
+    #[test]
+    fn credits_running_to_the_end_reach_it() {
+        let found = spans([vec![film(); 60], vec![rolling(); 120]].concat());
+        assert_eq!(found, [[1060.0, 1180.0]]);
+    }
+
+    #[test]
+    fn a_scene_between_two_credits_splits_them() {
+        let found = spans(
+            [
+                vec![film(); 30],
+                vec![rolling(); 60],
+                vec![film(); 40],
+                vec![rolling(); 30],
+                vec![film(); 20],
+            ]
+            .concat(),
+        );
+        assert_eq!(found, [[1030.0, 1090.0], [1130.0, 1160.0]]);
+    }
+
+    #[test]
+    fn a_short_title_card_is_not_credits() {
+        let found = spans([vec![film(); 60], vec![rolling(); 8], vec![film(); 60]].concat());
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn names_over_pictures_are_credits_when_nobody_speaks() {
+        let silent = [vec![film(); 60], names(90), vec![film(); 60]].concat();
+        assert_eq!(spans(silent.clone()), [[1060.0, 1148.0]]);
+
+        let mut spoken = silent.clone();
+        spoken[60..150].iter_mut().for_each(|s| s.dialogue = 1.0);
+        assert!(spans(spoken).is_empty());
+
+        let mut same_sign = silent.clone();
+        same_sign.iter_mut().for_each(|s| s.card = 0.0);
+        assert!(spans(same_sign).is_empty());
+
+        let mut no_subtitles = silent;
+        no_subtitles.iter_mut().for_each(|s| s.dialogue = 0.0);
+        assert!(spans(no_subtitles).is_empty());
+    }
+
+    #[test]
+    fn a_hint_names_its_source() {
+        let hint = [Candidate {
+            span: [1058.0, 1120.0],
+            source: "chapters".into(),
+        }];
+        let s = [vec![film(); 60], vec![rolling(); 60]].concat();
+        let found = segments(&tail(s), &WEIGHTS, &hint);
+        assert_eq!(found[0].source, "chapters");
+    }
+
+    fn answer(patches: &[(std::ops::Range<usize>, std::ops::Range<usize>)]) -> Vec<f32> {
+        let mut p = vec![0.0; FRAME_W * FRAME_H];
+        for (xs, ys) in patches {
+            for y in ys.clone() {
+                p[y * FRAME_W + xs.start..y * FRAME_W + xs.end].fill(1.0);
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn each_patch_of_text_is_a_line() {
+        let name = (100..200, 100..110);
+        let subtitle = (140..340, 250..262);
+        let picture = (0..300, 20..90);
+        assert_eq!(
+            text_lines(answer(&[name.clone(), subtitle.clone(), picture])).len(),
+            2
+        );
+        assert_eq!(
+            text_lines(answer(&[name])),
+            [Line {
+                x: (100, 200),
+                y: (100, 110),
+                pixels: 1000
+            }]
+        );
+        assert!(text_lines(answer(&[subtitle])).is_empty());
+        let star = (50..60, 50..54);
+        let window = (300..330, 100..130);
+        assert!(text_lines(answer(&[star, window])).is_empty());
+    }
+
+    #[test]
+    fn the_sides_of_a_slanted_line_are_its_own() {
+        let askew: Vec<_> = (0..100)
+            .flat_map(|x| (0..8).map(move |y| (x, y + x / 2)))
+            .collect();
+        let (length, width) = sides(&askew);
+        assert!((110.0..114.0).contains(&length), "{length}");
+        assert!((6.0..9.0).contains(&width), "{width}");
+    }
+
+    #[test]
+    fn text_in_the_same_place_is_the_same_card() {
+        let mut cards = Cards::default();
+        let here = text_lines(answer(&[(100..200, 100..110)]));
+        let there = text_lines(answer(&[(300..400, 200..210)]));
+        assert!(cards.is_new(&here));
+        assert!(!cards.is_new(&here));
+        assert!(!cards.is_new(&[]));
+        assert!(cards.is_new(&there));
+    }
+
+    #[test]
+    fn the_detector_finds_nothing_on_a_black_frame() {
+        let frame = [0u8; FRAME_BYTES];
+        let s = Cards::default().read(&frame).unwrap();
+        assert_eq!((s.black, s.lines, s.card), (1.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn music_and_sound_tags_are_not_dialogue() {
+        let vtt = "WEBVTT\n\n00:01:00.000 --> 00:01:02.000\n♪ la la ♪\n\n\
+                   00:01:03.000 --> 00:01:04.000\n[door slams]\n\n\
+                   00:01:05.500 --> 00:01:07.000\n<i>Where are you?</i>\n";
+        assert!(!is_dialogue("♪ ♪"));
+        assert_eq!(parse_dialogue(vtt), vec![(65.5, 67.0)]);
+    }
+}
