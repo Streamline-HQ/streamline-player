@@ -1378,6 +1378,8 @@ async fn decisions_preview_every_option_without_starting_anything() {
         .await;
     assert_eq!(status, StatusCode::OK, "{v}");
     assert!(v["bit_rate"].as_u64().unwrap() > 0, "{v}");
+    let video = v["video_bit_rate"].as_u64().unwrap();
+    assert!(video > 0 && video <= v["bit_rate"].as_u64().unwrap(), "{v}");
 
     let original = &v["decisions"][0];
     assert_eq!(original["mode"], "direct", "{v}");

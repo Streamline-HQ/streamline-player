@@ -1,13 +1,18 @@
 import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
 import { resolve } from "$app/paths";
 import { browserDeviceName, pkcePair, SignInError } from "#lib/core/auth.ts";
-import type { PlaybackPort, PlayerEvent, Session, Tracks } from "#lib/core/playback/port.ts";
+import type {
+	Decisions,
+	PlaybackPort,
+	PlayerEvent,
+	Session,
+	Tracks,
+} from "#lib/core/playback/port.ts";
 import { browserCaps } from "./browser-caps.ts";
 import * as shaka from "./shaka.ts";
 import type {
 	AuthMethods,
 	AuthState,
-	Decision,
 	DecisionOption,
 	ActivityEvent,
 	AdminDevice,
@@ -392,7 +397,7 @@ export const PLAYER_NAME: string = "Shaka";
 export const playerCapabilities = (): Promise<unknown> => (capabilities ??= browserCaps());
 
 export const decisions = async (mediaId: string, options: DecisionOption[]) =>
-	call<{ bit_rate: number; decisions: Decision[] }>("POST", "/playback/decisions", {
+	call<Decisions>("POST", "/playback/decisions", {
 		media_id: mediaId,
 		capabilities: await playerCapabilities(),
 		options,

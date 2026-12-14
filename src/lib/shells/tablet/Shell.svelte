@@ -173,7 +173,7 @@ const pv = $derived.by(() => {
 			remember: p.remember,
 		},
 		p.tracks,
-		p.fileBitRate,
+		p.videoRate,
 		p.items.reduce((n, it) => n + it.minutes, 0),
 		canShowSub,
 		dlWords,

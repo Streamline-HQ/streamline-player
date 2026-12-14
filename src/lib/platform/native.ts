@@ -1,12 +1,11 @@
 import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
-import type { PlaybackPort, Session, Tracks } from "#lib/core/playback/port.ts";
+import type { Decisions, PlaybackPort, Session, Tracks } from "#lib/core/playback/port.ts";
 import { reportUnreachable } from "#lib/core/online.svelte.ts";
 import { FORM_FACTOR } from "#lib/platform/target.ts";
 import { decodeHere } from "#lib/core/prefs.svelte.ts";
 import type {
 	AuthMethods,
 	AuthState,
-	Decision,
 	DecisionOption,
 	ActivityEvent,
 	AdminDevice,
@@ -91,7 +90,7 @@ export function playerCapabilities() {
 
 /** What the engine would do for each option, without starting anything. */
 export const decisions = async (mediaId: string, options: DecisionOption[]) =>
-	invoke<{ bit_rate: number; decisions: Decision[] }>("decisions", {
+	invoke<Decisions>("decisions", {
 		mediaId,
 		capabilities: await playerCapabilities(),
 		options,

@@ -85,6 +85,8 @@ pub enum DecisionOut {
 #[derive(Debug, Clone, Serialize)]
 pub struct DecisionsResponse {
     pub bit_rate: u64,
+    /// The video's own rate, which a transcode is sized from; 0 when the file does not say.
+    pub video_bit_rate: u64,
     pub decisions: Vec<DecisionOut>,
 }
 
@@ -500,6 +502,7 @@ impl Sessions {
             .collect();
         Ok(DecisionsResponse {
             bit_rate: analysis.bit_rate,
+            video_bit_rate: analysis.video.first().map_or(0, |v| v.bit_rate),
             decisions,
         })
     }

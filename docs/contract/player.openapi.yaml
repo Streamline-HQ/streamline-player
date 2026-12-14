@@ -988,6 +988,11 @@ paths:
                 required: [bit_rate, decisions]
                 properties:
                   bit_rate: { type: integer }
+                  video_bit_rate:
+                    type: integer
+                    description: >-
+                      The video's own rate, which a transcode is sized from; 0 when the file
+                      does not say, absent from an engine that does not report it.
                   decisions:
                     type: array
                     items:
