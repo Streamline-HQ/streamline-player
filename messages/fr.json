@@ -1136,5 +1136,16 @@
 	"person_birthplace": "Lieu de naissance",
 	"person_born_on": "Naissance : {date}",
 	"person_born_in": "Naissance : {date}, {place}",
-	"person_link_aria": "{name} sur {site} (s’ouvre dans un nouvel onglet)"
+	"person_link_aria": "{name} sur {site} (s’ouvre dans un nouvel onglet)",
+	"update_available": "Version {version} disponible",
+	"update_install": "Installer",
+	"update_in_settings": "Installez-la depuis les Réglages.",
+	"update_countdown_title": "Mise à jour vers {version}",
+	"update_failed": "La mise à jour a échoué",
+	"settings_updates": "Mises à jour",
+	"settings_auto_update": "Mises à jour automatiques",
+	"settings_auto_update_desc": "Télécharge et installe les nouvelles versions en Wi-Fi, jamais pendant une lecture.",
+	"settings_update_check": "Vérifier maintenant",
+	"settings_update_none": "À jour",
+	"settings_update_downloading": "Téléchargement… {percent} %"
 }

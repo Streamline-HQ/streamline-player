@@ -34,6 +34,7 @@ import { anyActive, dl, entry, initDownloads, refreshStorage } from "#lib/core/d
 import { loadLibrary } from "#lib/core/library.svelte.ts";
 import { net, watchOnline } from "#lib/core/online.svelte.ts";
 import { activeToast, toast } from "#lib/core/toast.svelte.ts";
+import { announced, dismiss, installNow, startUpdates, update } from "#lib/core/update.svelte.ts";
 import { nowPlaying, stop, toFull } from "#lib/core/playback/now-playing.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { adminPort } from "#lib/screens/admin/port.ts";
@@ -51,9 +52,11 @@ import MiniPlayer from "#lib/ui/MiniPlayer.svelte";
 import { activityWords } from "#lib/ui/activity-words.ts";
 import { presence } from "#lib/ui/presence.svelte.ts";
 import { provideScroll } from "#lib/ui/scroll.ts";
+import UpdateNotice from "#lib/ui/UpdateNotice.svelte";
 import {
 	activity,
 	canDownload,
+	canUpdate,
 	home,
 	library,
 	markActivityRead,
@@ -66,6 +69,7 @@ import {
 	setWifiOnly,
 	takeLaunchRoute,
 	title as fetchTitle,
+	updatePort,
 	watchState,
 } from "#platform";
 import type { Snippet } from "svelte";
@@ -419,6 +423,13 @@ onMount(() => {
 			() => (gone = true),
 		);
 	}
+	if (canUpdate)
+		stops.push(
+			startUpdates(updatePort, {
+				title: (version) => i18n.update_countdown_title({ version }),
+				countdown: true,
+			}),
+		);
 	const openLaunchRoute = () => {
 		if (canDownload)
 			takeLaunchRoute().then(
@@ -456,6 +467,9 @@ $effect(() => {
 });
 
 const toastNow = $derived(activeToast());
+const showUpdate = $derived(
+	announced() && update.phase !== "downloading" && (nowPlaying.launch === null || nowPlaying.mini),
+);
 
 if (import.meta.env.DEV)
 	(window as unknown as { __slp: unknown }).__slp = { ask, countdown, toast };
@@ -676,6 +690,12 @@ if (import.meta.env.DEV)
 		</div>
 	{/if}
 
+	{#if showUpdate && update.found}
+		<div class="update" style:top="{toastTop + (counting.spec ? COUNTDOWN_SHIFT : 0)}px">
+			<UpdateNotice version={update.found.version} oninstall={installNow} ondismiss={dismiss} />
+		</div>
+	{/if}
+
 	{#if toastNow}
 		<div class="toasts" style:top="{toastTop + (counting.spec ? COUNTDOWN_SHIFT : 0)}px">
 			{#key toastNow.title}
@@ -819,6 +839,12 @@ if (import.meta.env.DEV)
 	right: 24px;
 	z-index: 60;
 	pointer-events: none;
+}
+
+.update {
+	position: absolute;
+	right: 24px;
+	z-index: 50;
 }
 
 .countdown {

@@ -8,8 +8,10 @@ import { focus, focusDefault } from "#lib/tv/focus.ts";
 import { prefs, setPref, type ChoiceKey, type ToggleKey } from "#lib/core/prefs.svelte.ts";
 import { languageName, QUALITIES, shown, subtitleLanguageName } from "#lib/core/prefs-labels.ts";
 import { seen } from "#lib/core/devices.ts";
+import { updateAction, updateStatus } from "#lib/ui/update-words.ts";
 import {
 	authState,
+	canUpdate,
 	deviceInfo,
 	devices as listDevices,
 	me as whoAmI,
@@ -26,6 +28,7 @@ import {
 	Eye,
 	Languages,
 	MonitorSmartphone,
+	RefreshCw,
 	Tv,
 	User,
 } from "@lucide/svelte";
@@ -118,6 +121,7 @@ const show = (label: string, value: string, desc?: string): Row => ({ label, des
 const sections = $derived.by((): [Section, ...Section[]] => {
 	const d = info?.display;
 	const self = devices.find((x) => x.current);
+	const updating = updateAction();
 	return [
 		{
 			key: "profile",
@@ -280,6 +284,19 @@ const sections = $derived.by((): [Section, ...Section[]] => {
 				),
 			],
 		},
+		...(canUpdate
+			? [
+					{
+						key: "updates",
+						title: i18n.settings_updates(),
+						icon: RefreshCw,
+						rows: [
+							toggle(i18n.settings_auto_update(), "autoUpdate", i18n.settings_auto_update_desc()),
+							{ ...show(updating.label, updateStatus()), act: updating.run },
+						],
+					},
+				]
+			: []),
 		{
 			key: "account",
 			title: i18n.settings_account(),

@@ -1,5 +1,9 @@
 <script lang="ts">
+import { toast } from "#lib/core/toast.svelte.ts";
+import { announced, startUpdates, update } from "#lib/core/update.svelte.ts";
+import { m as i18n } from "#lib/paraglide/messages.js";
 import Toast from "#lib/ui/Toast.svelte";
+import { canUpdate, updatePort } from "#platform";
 import type { Snippet } from "svelte";
 import { onMount } from "svelte";
 
@@ -14,7 +18,24 @@ onMount(() => {
 		);
 	resize();
 	window.addEventListener("resize", resize);
-	return () => window.removeEventListener("resize", resize);
+	const stopUpdates = canUpdate
+		? startUpdates(updatePort, {
+				title: (version) => i18n.update_countdown_title({ version }),
+				countdown: false,
+			})
+		: undefined;
+	return () => {
+		window.removeEventListener("resize", resize);
+		stopUpdates?.();
+	};
+});
+
+let toasted: string | undefined;
+$effect(() => {
+	const version = update.found?.version;
+	if (!version || !announced() || version === toasted) return;
+	toasted = version;
+	toast(i18n.update_available({ version }), { text: i18n.update_in_settings() });
 });
 </script>
 

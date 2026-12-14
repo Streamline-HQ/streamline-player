@@ -13,6 +13,7 @@ import { pendingPairs } from "#lib/core/admin.svelte.ts";
 import { dl, refreshStorage } from "#lib/core/downloads.svelte.ts";
 import { storageView } from "#lib/core/downloads-view.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
+import { update } from "#lib/core/update.svelte.ts";
 import type { Device, DeviceInfo } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { isTablet } from "#lib/platform/form-factor.svelte.ts";
@@ -33,6 +34,7 @@ import SettingsRow from "#lib/ui/SettingsRow.svelte";
 import StorageMeter from "#lib/ui/StorageMeter.svelte";
 import Switch from "#lib/ui/Switch.svelte";
 import { downloadWords } from "#lib/ui/download-words.ts";
+import { updateAction, updateStatus } from "#lib/ui/update-words.ts";
 import {
 	artwork,
 	authState,
@@ -52,6 +54,7 @@ import {
 	title as fetchTitle,
 	watchState,
 	canMeter,
+	canUpdate,
 } from "#platform";
 import { onMount } from "svelte";
 
@@ -156,6 +159,9 @@ const SECTIONS: Section[] = [
 				} satisfies Section,
 			]
 		: []),
+	...(canUpdate
+		? [{ key: "updates", icon: "refresh-cw", group: i18n.settings_group_app } satisfies Section]
+		: []),
 	{ key: "display", icon: "eye", group: i18n.settings_group_app },
 	{ key: "language", icon: "languages", group: i18n.settings_group_app },
 	{ key: "devices", icon: "monitor-smartphone", group: i18n.settings_account },
@@ -167,6 +173,7 @@ const TITLES = {
 	playback: i18n.settings_playback,
 	subs: i18n.settings_audio_subs,
 	downloads: i18n.shell_downloads,
+	updates: i18n.settings_updates,
 	display: i18n.settings_display,
 	language: i18n.settings_language,
 	devices: i18n.settings_signed_in_devices,
@@ -274,6 +281,7 @@ const storage = $derived.by(() => {
 const offlineItems = $derived(dl.items.filter((e) => e.state === "done").length);
 
 const toggle = (key: ToggleKey) => (on: boolean) => setPref(key, on);
+const updating = $derived(updateAction());
 
 onMount(() => {
 	if (canDownload) refreshStorage(downloadsPort);
@@ -643,6 +651,31 @@ onMount(() => {
 								labels={storage.labels}
 							/>
 						{/if}
+					{/snippet}
+				</SettingsRow>
+			</SettingsList>
+		{/if}
+
+		{#if canUpdate}
+			<SettingsList id="updates" title={TITLES.updates()}>
+				<SettingsRow label={i18n.settings_auto_update()} desc={i18n.settings_auto_update_desc()}>
+					{#snippet control()}
+						<Switch
+							label={i18n.settings_auto_update()}
+							checked={prefs.autoUpdate}
+							onchange={toggle("autoUpdate")}
+						/>
+					{/snippet}
+				</SettingsRow>
+				<SettingsRow label={updateStatus()}>
+					{#snippet control()}
+						<Button
+							variant="secondary"
+							disabled={update.phase === "downloading"}
+							onclick={updating.run}
+						>
+							{updating.label}
+						</Button>
 					{/snippet}
 				</SettingsRow>
 			</SettingsList>
