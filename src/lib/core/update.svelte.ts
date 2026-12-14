@@ -27,6 +27,20 @@ let run: {
 	port: UpdatePort;
 	opts: { title: (version: string) => string; countdown: boolean };
 } | null = null;
+let held = $state(0);
+// The version whose install ended on a system screen: the "install unknown apps" setting, or the
+// confirmation. Trying again by itself would reopen that screen every hour.
+let asked: string | null = null;
+
+const playing = () => nowPlaying.launch !== null || held > 0;
+
+/** For a player that runs outside `nowPlaying`: no automatic install until the returned function is called. */
+export function holdInstall(): () => void {
+	held++;
+	return () => {
+		held--;
+	};
+}
 
 /** What automatic updates do next; an update the user asked for skips this. */
 export function next(s: {
@@ -35,10 +49,11 @@ export function next(s: {
 	auto: boolean;
 	metered: boolean;
 	playing: boolean;
+	asked: boolean;
 }): Step {
 	if (!s.found || !s.auto) return "wait";
 	if (s.phase === "idle") return s.metered ? "wait" : "download";
-	if (s.phase === "ready") return s.playing ? "wait" : "install";
+	if (s.phase === "ready") return s.playing || s.asked ? "wait" : "install";
 	return "wait";
 }
 
@@ -53,9 +68,9 @@ async function download(port: UpdatePort) {
 	}
 }
 
-async function install(port: UpdatePort) {
+async function install(port: UpdatePort, version: string) {
 	try {
-		await port.install();
+		if ((await port.install()) !== "installing") asked = version;
 	} catch {
 		update.phase = "failed";
 	}
@@ -72,13 +87,14 @@ async function act() {
 		phase: update.phase,
 		auto: prefs.autoUpdate,
 		metered,
-		playing: nowPlaying.launch !== null,
+		playing: playing(),
+		asked: found?.version === asked,
 	});
 	if (step === "download") {
 		await download(port);
 		await act();
 	} else if (step === "install" && found) {
-		if (!opts.countdown) await install(port);
+		if (!opts.countdown) await install(port, found.version);
 		// The countdown is shared: one already running, a server restart's included, is left alone.
 		else if (!counting.spec)
 			countdown({
@@ -87,7 +103,7 @@ async function act() {
 				note: "",
 				// Playback can start during the countdown, and installing kills the process.
 				ondone: () => {
-					if (nowPlaying.launch === null) install(port);
+					if (!playing()) install(port, found.version);
 				},
 			});
 	}
@@ -101,11 +117,11 @@ export function startUpdates(port: UpdatePort, opts: NonNullable<typeof run>["op
 	const timer = setInterval(checkNow, CHECK_MS);
 	let wasPlaying = false;
 	const unwatch = $effect.root(() => {
-		// Only `launch` is tracked: `act` reads the rest of the state after its first await.
+		// Only `playing` is tracked: `act` reads the rest of the state after its first await.
 		$effect(() => {
-			const playing = nowPlaying.launch !== null;
-			if (wasPlaying && !playing) act();
-			wasPlaying = playing;
+			const now = playing();
+			if (wasPlaying && !now) act();
+			wasPlaying = now;
 		});
 	});
 	checkNow();
@@ -139,7 +155,7 @@ export async function checkNow(): Promise<void> {
 export async function installNow(): Promise<void> {
 	if (!run || !update.found || update.phase === "downloading") return;
 	if (update.phase !== "ready") await download(run.port);
-	if (update.phase === "ready") await install(run.port);
+	if (update.phase === "ready") await install(run.port, update.found.version);
 }
 
 export function dismiss(): void {

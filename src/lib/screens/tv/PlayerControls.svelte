@@ -22,6 +22,7 @@ import type { Reason, Session, SubKind } from "#lib/core/playback/port.ts";
 import { DEFAULT_SIZE_PX, SIZE_PX } from "#lib/core/playback/rules.ts";
 import { clock as clockWithin } from "#lib/core/player-view.ts";
 import { prefs, setPref as savePref } from "#lib/core/prefs.svelte.ts";
+import { holdInstall } from "#lib/core/update.svelte.ts";
 import { tileAt } from "#lib/core/trickplay.ts";
 import type { Decision } from "#lib/core/types.ts";
 import { onPlayer, PLAYER_NAME, playbackPort } from "#platform";
@@ -769,6 +770,7 @@ $effect(() => {
 
 onMount(() => {
 	const endPlayback = pb.begin();
+	const allowInstall = holdInstall();
 	const listeners = [
 		onPlayer("back", back),
 		onPlayer("subtitleFailed", () => flashOsd(i18n.player_subtitles_unavailable())),
@@ -781,6 +783,7 @@ onMount(() => {
 		clearTimeout(menuTimer);
 		for (const l of listeners) l.then((off) => off());
 		endPlayback();
+		allowInstall();
 	};
 });
 </script>
