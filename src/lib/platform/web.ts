@@ -421,6 +421,8 @@ export const updatePort: UpdatePort = {
 	download: notOnWeb,
 	install: notOnWeb,
 	metered,
+	away: () => false,
+	onAway: () => () => {},
 	onProgress: () => notOnWeb(),
 };
 

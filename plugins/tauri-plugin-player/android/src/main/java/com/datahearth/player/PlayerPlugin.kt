@@ -123,6 +123,7 @@ class ServiceArgs {
 @InvokeArg
 class UpdateArgs {
     lateinit var path: String
+    var silent: Boolean = false
 }
 
 @InvokeArg
@@ -682,12 +683,13 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
     /** Rust only, like `metered`. */
     @Command
     fun installUpdate(invoke: Invoke) {
-        val apk = File(invoke.parseArgs(UpdateArgs::class.java).path).canonicalFile
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        val apk = File(args.path).canonicalFile
         if (!apk.isFile || !apk.startsWith(activity.cacheDir.canonicalFile)) {
             invoke.reject("not a file of the cache directory")
             return
         }
-        Updater.install(activity, apk) { status, error ->
+        Updater.install(activity, apk, args.silent) { status, error ->
             if (error != null) invoke.reject(error) else invoke.resolve(JSObject().apply { put("status", status) })
         }
     }

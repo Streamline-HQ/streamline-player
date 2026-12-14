@@ -423,13 +423,7 @@ onMount(() => {
 			() => (gone = true),
 		);
 	}
-	if (canUpdate)
-		stops.push(
-			startUpdates(updatePort, {
-				title: (version) => i18n.update_countdown_title({ version }),
-				countdown: true,
-			}),
-		);
+	if (canUpdate) stops.push(startUpdates(updatePort));
 	const openLaunchRoute = () => {
 		if (canDownload)
 			takeLaunchRoute().then(

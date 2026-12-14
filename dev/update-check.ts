@@ -6,7 +6,6 @@ mock.timers.enable({ apis: ["setInterval"] });
 
 const { announced, checkNow, dismiss, holdInstall, installNow, next, startUpdates, update } =
 	await import("../src/lib/core/update.svelte.ts");
-const { counting, finishCountdown } = await import("../src/lib/core/ask.svelte.ts");
 const { nowPlaying } = await import("../src/lib/core/playback/now-playing.svelte.ts");
 const { prefs } = await import("../src/lib/core/prefs.svelte.ts");
 
@@ -17,6 +16,7 @@ const base = {
 	metered: false,
 	playing: false,
 	asked: false,
+	away: true,
 } as const;
 assert.equal(next({ ...base, found: false }), "wait");
 assert.equal(next(base), "download");
@@ -24,6 +24,7 @@ assert.equal(next({ ...base, metered: true }), "wait");
 assert.equal(next({ ...base, auto: false }), "wait");
 assert.equal(next({ ...base, phase: "downloading" }), "wait");
 assert.equal(next({ ...base, phase: "ready" }), "install");
+assert.equal(next({ ...base, phase: "ready", away: false }), "wait");
 assert.equal(next({ ...base, phase: "ready", playing: true }), "wait");
 assert.equal(next({ ...base, phase: "ready", asked: true }), "wait");
 assert.equal(next({ ...base, phase: "ready", auto: false }), "wait");
@@ -34,7 +35,7 @@ const release = (version: string) => ({
 	url: `https://github.com/Streamline-HQ/streamline-player/releases/download/android-v${version}/streamline-player-${version}.apk`,
 	size: 1000,
 });
-const calls = { check: 0, download: 0, install: 0 };
+const calls = { check: 0, download: 0, install: 0, silent: [] as boolean[] };
 const fake = {
 	found: (): Promise<ReturnType<typeof release> | null> => Promise.resolve(release("0.3.0")),
 	downloaded: () => Promise.resolve(),
@@ -42,6 +43,8 @@ const fake = {
 	installed: "installing",
 	progress: (_p: { bytes: number; size: number }) => {},
 	listening: 0,
+	away: false,
+	leave: () => {},
 };
 const port = {
 	check: () => {
@@ -52,9 +55,20 @@ const port = {
 		calls.download++;
 		return fake.downloaded();
 	},
-	install: () => {
+	install: (silent: boolean) => {
 		calls.install++;
+		calls.silent.push(silent);
 		return Promise.resolve(fake.installed);
+	},
+	away: () => fake.away,
+	onAway: (cb: () => void) => {
+		fake.leave = () => {
+			fake.away = true;
+			cb();
+		};
+		return () => {
+			fake.leave = () => {};
+		};
 	},
 	metered: () => Promise.resolve(fake.metered),
 	onProgress: (cb: (p: { bytes: number; size: number }) => void) => {
@@ -71,7 +85,7 @@ const finds = (version: string) => {
 const playing = { key: "movies/1" } as NonNullable<typeof nowPlaying.launch>;
 
 prefs.autoUpdate = false;
-let stop = startUpdates(port, { title: (version) => `to ${version}`, countdown: true });
+const stop = startUpdates(port);
 await settle();
 assert.equal(calls.check, 1);
 assert.equal(update.found?.version, "0.3.0");
@@ -114,7 +128,7 @@ assert.equal(calls.download, 2);
 assert.equal(update.bytes, 400);
 assert.equal(update.phase, "ready");
 assert.equal(calls.install, 1);
-assert.equal(counting.spec, null);
+assert.deepEqual(calls.silent, [false]);
 
 prefs.autoUpdate = true;
 fake.metered = true;
@@ -123,74 +137,65 @@ assert.equal(update.phase, "idle");
 assert.equal(calls.download, 2);
 
 fake.metered = false;
-nowPlaying.launch = playing;
 await checkNow();
 assert.equal(calls.download, 3);
 assert.equal(update.phase, "ready");
-assert.equal(counting.spec, null);
-assert.equal(calls.install, 1);
-
-nowPlaying.launch = null;
-await settle();
-assert.equal(counting.spec?.title, "to 0.3.2");
-assert.equal(counting.left, 10);
-assert.equal(calls.install, 1);
-nowPlaying.launch = playing;
-finishCountdown(true);
-await settle();
-assert.equal(calls.install, 1);
-
-nowPlaying.launch = null;
-await settle();
-finishCountdown(true);
-await settle();
-assert.equal(calls.install, 2);
-
-stop();
+// On screen: ready, and it stays there however many checks pass.
 mock.timers.tick(3_600_000);
 await settle();
-assert.equal(fake.listening, 0);
-assert.equal(calls.check, 8);
+assert.equal(calls.install, 1);
 
+nowPlaying.launch = playing;
+fake.leave();
+await settle();
+assert.equal(calls.install, 1);
+nowPlaying.launch = null;
+await settle();
+assert.equal(calls.install, 2);
+assert.deepEqual(calls.silent, [false, true]);
+
+fake.away = false;
 const unhold = holdInstall();
-stop = startUpdates(port, { title: (version) => `to ${version}`, countdown: false });
+await finds("0.3.3");
+fake.leave();
 await settle();
 assert.equal(calls.install, 2);
 unhold();
 await settle();
-assert.equal(counting.spec, null);
 assert.equal(calls.install, 3);
 
 for (const answer of ["permission", "confirm"]) {
 	const before = calls.install;
 	fake.installed = answer;
+	fake.away = false;
 	await finds(`0.4.${before}`);
-	assert.equal(update.phase, "ready");
+	fake.leave();
+	await settle();
 	assert.equal(calls.install, before + 1);
+	assert.equal(update.asked, `0.4.${before}`);
 	mock.timers.tick(3_600_000);
 	await settle();
-	nowPlaying.launch = playing;
-	await settle();
-	nowPlaying.launch = null;
+	fake.leave();
 	await settle();
 	assert.equal(calls.install, before + 1);
 	await installNow();
 	assert.equal(calls.install, before + 2);
+	assert.equal(calls.silent.at(-1), false);
 }
-stop();
 
-prefs.autoUpdate = true;
-fake.installed = "confirm";
-stop = startUpdates(port, { title: (version) => `to ${version}`, countdown: true });
-await settle();
+fake.away = false;
 await finds("0.5.0");
-assert.equal(counting.spec?.title, "to 0.5.0");
 const taps = calls.install;
 await Promise.all([installNow(), installNow()]);
 assert.equal(calls.install, taps + 1);
-finishCountdown(true);
-await settle();
-assert.equal(calls.install, taps + 1);
+
+const checks = calls.check;
 stop();
+mock.timers.tick(3_600_000);
+fake.leave();
+await settle();
+assert.equal(fake.listening, 0);
+assert.equal(calls.check, checks);
+assert.equal(calls.install, taps + 1);
 
 console.log("update-check: ok");

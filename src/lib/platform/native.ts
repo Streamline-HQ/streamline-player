@@ -256,8 +256,14 @@ export const canUpdate: boolean = /Android/.test(navigator.userAgent);
 export const updatePort: UpdatePort = {
 	check: () => rawInvoke<Update | null>("update_check"),
 	download: () => rawInvoke("update_download"),
-	install: () => rawInvoke<string>("update_install"),
+	install: (silent) => rawInvoke<string>("update_install", { silent }),
 	metered,
+	away: () => document.visibilityState === "hidden",
+	onAway: (cb) => {
+		const left = () => document.visibilityState === "hidden" && cb();
+		document.addEventListener("visibilitychange", left);
+		return () => document.removeEventListener("visibilitychange", left);
+	},
 	onProgress: (cb) =>
 		listen<{ bytes: number; size: number }>("update-progress", (e) => cb(e.payload)),
 };

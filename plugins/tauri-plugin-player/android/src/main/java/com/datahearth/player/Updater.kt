@@ -14,14 +14,19 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 
 object Updater {
-    private val waiting = ConcurrentHashMap<Int, (status: String, error: String?) -> Unit>()
+    private class Waiting(val silent: Boolean, val done: (status: String, error: String?) -> Unit)
 
-    fun install(context: Context, apk: File, done: (status: String, error: String?) -> Unit) {
+    private val waiting = ConcurrentHashMap<Int, Waiting>()
+
+    /** `silent`: asks the user nothing. Where the system would, it reports so and installs nothing. */
+    fun install(context: Context, apk: File, silent: Boolean, done: (status: String, error: String?) -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-            context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            if (!silent) {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
             done("permission", null)
             return
         }
@@ -32,7 +37,7 @@ object Updater {
             params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
-        waiting[id] = done
+        waiting[id] = Waiting(silent, done)
         // Commands arrive on the main thread, and the copy is the whole APK. Nothing may escape
         // the thread: an uncaught exception there ends the process instead of rejecting the command.
         thread {
@@ -54,8 +59,10 @@ object Updater {
         }
     }
 
+    fun silent(session: Int) = waiting[session]?.silent == true
+
     fun finish(session: Int, status: String, error: String?) {
-        waiting.remove(session)?.invoke(status, error)
+        waiting.remove(session)?.done?.invoke(status, error)
     }
 }
 
@@ -64,6 +71,11 @@ class UpdateReceiver : BroadcastReceiver() {
         val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                if (Updater.silent(session)) {
+                    runCatching { context.packageManager.packageInstaller.abandonSession(session) }
+                    Updater.finish(session, "confirm", null)
+                    return
+                }
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)!!
                 context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 Updater.finish(session, "confirm", null)

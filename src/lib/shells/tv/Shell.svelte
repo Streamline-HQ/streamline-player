@@ -19,12 +19,7 @@ onMount(() => {
 		);
 	resize();
 	window.addEventListener("resize", resize);
-	const stopUpdates = canUpdate
-		? startUpdates(updatePort, {
-				title: (version) => i18n.update_countdown_title({ version }),
-				countdown: false,
-			})
-		: undefined;
+	const stopUpdates = canUpdate ? startUpdates(updatePort) : undefined;
 	return () => {
 		window.removeEventListener("resize", resize);
 		stopUpdates?.();
@@ -34,10 +29,14 @@ onMount(() => {
 let toasted: string | undefined;
 $effect(() => {
 	const version = update.found?.version;
-	if (!version || !announced() || version === toasted) return;
-	toasted = version;
+	if (!version || !announced()) return;
+	// Said again once the system has refused to install it alone: Settings is then the only way.
+	const alone = prefs.autoUpdate && update.asked !== version;
+	const key = `${version} ${alone}`;
+	if (key === toasted) return;
+	toasted = key;
 	toast(i18n.update_available({ version }), {
-		text: prefs.autoUpdate ? i18n.update_by_itself() : i18n.update_in_settings(),
+		text: alone ? i18n.update_by_itself() : i18n.update_in_settings(),
 	});
 });
 </script>

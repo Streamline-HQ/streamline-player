@@ -228,10 +228,10 @@ pub async fn update_download(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn update_install(app: AppHandle) -> Result<String, String> {
+pub async fn update_install(app: AppHandle, silent: bool) -> Result<String, String> {
     found(&app)?;
-    let installed: Installed =
-        android(&app, "installUpdate", json!({ "path": apk(&app)? })).await?;
+    let args = json!({ "path": apk(&app)?, "silent": silent });
+    let installed: Installed = android(&app, "installUpdate", args).await?;
     Ok(installed.status)
 }
 
