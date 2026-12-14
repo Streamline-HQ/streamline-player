@@ -18,12 +18,28 @@ export type LocalFile = {
  * The controller's server calls, answered from a downloaded file. The player's own commands and
  * the text of a subtitle still go through `base`, because mpv and the Rust side do not care where
  * the file came from.
+ *
+ * Each heartbeat notes the position on the device, then `sync` sends the notes to Streamline, so
+ * another device resumes from here while this one still plays. The note is what survives a
+ * connection that drops; `sync` is the caller's, and does nothing while the server is away.
  */
 export function localPort(
 	base: PlaybackPort,
 	local: LocalFile,
 	note: (key: string, position: number, done: boolean) => Promise<unknown>,
+	sync: () => Promise<unknown> = async () => {},
 ): PlaybackPort {
+	let sending = false;
+	// Not awaited: a server slow to answer must not hold the player's last heartbeat as it closes.
+	const send = () => {
+		if (sending) return;
+		sending = true;
+		sync()
+			.catch(() => {})
+			.finally(() => {
+				sending = false;
+			});
+	};
 	const { tracks } = local;
 	const bitRate = local.size && local.duration > 0 ? (local.size * 8) / local.duration : 0;
 	const video = {
@@ -73,7 +89,13 @@ export function localPort(
 		network: async () => "home",
 		metered: async () => false,
 		serverHost: async () => "",
-		heartbeat: (_id, position) =>
-			note(local.key, position, local.duration > 0 && position / local.duration >= WATCHED_AT),
+		heartbeat: async (_id, position) => {
+			await note(
+				local.key,
+				position,
+				local.duration > 0 && position / local.duration >= WATCHED_AT,
+			);
+			send();
+		},
 	};
 }

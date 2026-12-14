@@ -414,6 +414,9 @@ onMount(() => {
 				}),
 			);
 		}).then((stop) => (gone ? stop() : stops.push(stop)));
+		// A position noted before the app last closed: an app that starts with the server there sees no
+		// reconnection to send it on.
+		syncOffline().catch(() => {});
 		stops.push(
 			watchOnline({ reachable }, (up) => (up ? cameBack() : wentOffline())),
 			() => (gone = true),

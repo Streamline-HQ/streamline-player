@@ -31,6 +31,7 @@ import {
 	localPlayback,
 	noteOffline,
 	playbackPort,
+	syncOffline,
 	title as fetchTitle,
 	watchState,
 } from "#platform";
@@ -69,6 +70,11 @@ beforeNavigate(({ to }) => {
 const pb = $derived(launch && nowPlaying.launch?.key === launch.key ? nowPlaying.pb : null);
 const detail = $derived(`/detail/${kind}/${id}`);
 
+// A download's position reaches Streamline while it plays, whenever the server is there to take it.
+const syncNotes = async () => {
+	if (net.online) await syncOffline();
+};
+
 async function openLocal(entry: DownloadEntry, resuming: boolean, serverStart?: number) {
 	const found = await localPlayback(entry.key);
 	if (!found) throw new Error("no local file");
@@ -88,7 +94,7 @@ async function openLocal(entry: DownloadEntry, resuming: boolean, serverStart?: 
 	};
 	return {
 		launch: localLaunch(entry, artworkAt, position),
-		port: localPort(playbackPort, file, noteOffline),
+		port: localPort(playbackPort, file, noteOffline, syncNotes),
 	};
 }
 
