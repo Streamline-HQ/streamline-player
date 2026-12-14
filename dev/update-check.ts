@@ -179,4 +179,18 @@ for (const answer of ["permission", "confirm"]) {
 }
 stop();
 
+prefs.autoUpdate = true;
+fake.installed = "confirm";
+stop = startUpdates(port, { title: (version) => `to ${version}`, countdown: true });
+await settle();
+await finds("0.5.0");
+assert.equal(counting.spec?.title, "to 0.5.0");
+const taps = calls.install;
+await Promise.all([installNow(), installNow()]);
+assert.equal(calls.install, taps + 1);
+finishCountdown(true);
+await settle();
+assert.equal(calls.install, taps + 1);
+stop();
+
 console.log("update-check: ok");

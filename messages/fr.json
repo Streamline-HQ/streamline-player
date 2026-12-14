@@ -1139,6 +1139,7 @@
 	"person_link_aria": "{name} sur {site} (s’ouvre dans un nouvel onglet)",
 	"update_available": "Version {version} disponible",
 	"update_install": "Installer",
+	"update_by_itself": "Elle s'installe toute seule dès que rien n'est en lecture.",
 	"update_in_settings": "Installez-la depuis les Réglages.",
 	"update_countdown_title": "Mise à jour vers {version}",
 	"update_failed": "La mise à jour a échoué",

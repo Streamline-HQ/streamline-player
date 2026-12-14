@@ -1,4 +1,5 @@
 <script lang="ts">
+import { prefs } from "#lib/core/prefs.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import { announced, startUpdates, update } from "#lib/core/update.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
@@ -35,7 +36,9 @@ $effect(() => {
 	const version = update.found?.version;
 	if (!version || !announced() || version === toasted) return;
 	toasted = version;
-	toast(i18n.update_available({ version }), { text: i18n.update_in_settings() });
+	toast(i18n.update_available({ version }), {
+		text: prefs.autoUpdate ? i18n.update_by_itself() : i18n.update_in_settings(),
+	});
 });
 </script>
 

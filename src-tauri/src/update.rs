@@ -130,18 +130,24 @@ pub async fn update_check(app: AppHandle) -> Result<Option<Update>, String> {
         .await
         .map_err(|e| e.to_string())?;
     let update = pick(&releases, &app.package_info().version.to_string());
+    // Installing kills the process, so the APK of the version now running is still in the cache.
+    if update.is_none() {
+        discard(&apk(&app)?);
+    }
     *app.state::<Updater>().0.lock().unwrap() = update.clone();
     Ok(update)
 }
 
-/// Writes a download of `size` bytes to `to`, and leaves no file behind unless all of it came.
+/// Writes a download of `size` bytes to `to`, which exists only once all of it came: the bytes
+/// land in a `.part` beside it first, so a partial file never carries the name the installer reads.
 pub(crate) async fn save<B: AsRef<[u8]>, F: Future<Output = Result<Option<B>, String>>>(
     mut chunks: impl FnMut() -> F,
     to: &Path,
     size: u64,
     mut progress: impl FnMut(u64),
 ) -> Result<(), String> {
-    let mut file = fs::File::create(to).map_err(|e| e.to_string())?;
+    let part = to.with_extension("apk.part");
+    let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
     let mut bytes = 0;
     let saved = loop {
         match chunks().await {
@@ -162,18 +168,26 @@ pub(crate) async fn save<B: AsRef<[u8]>, F: Future<Output = Result<Option<B>, St
         }
     };
     drop(file);
-    if saved.is_err()
-        && let Err(e) = fs::remove_file(to)
-    {
-        eprintln!("update: {} was not removed: {e}", to.display());
+    let saved = saved.and_then(|()| fs::rename(&part, to).map_err(|e| e.to_string()));
+    if saved.is_err() {
+        discard(&part);
     }
     saved
+}
+
+fn discard(file: &Path) {
+    if let Err(e) = fs::remove_file(file)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        eprintln!("update: {} was not removed: {e}", file.display());
+    }
 }
 
 #[tauri::command]
 pub async fn update_download(app: AppHandle) -> Result<(), String> {
     let update = found(&app)?;
     let to = apk(&app)?;
+    discard(&to);
     let http = app.state::<crate::Api>().http.clone();
     let response = http
         .get(&update.url)
@@ -341,6 +355,7 @@ mod tests {
         let done = save(chunks(vec![Ok(b"012345")]), &to, 10, |_| {}).await;
         assert!(done.is_err());
         assert!(!to.exists());
+        assert!(!to.with_extension("apk.part").exists());
     }
 
     #[tokio::test]
@@ -364,7 +379,8 @@ mod tests {
         let done = save(
             || {
                 asked += 1;
-                std::future::ready(Ok(Some(b"0123456789")))
+                // Finite, so a lost size guard fails the count below instead of filling the disk.
+                std::future::ready(Ok((asked < 5).then_some(b"0123456789")))
             },
             &to,
             10,

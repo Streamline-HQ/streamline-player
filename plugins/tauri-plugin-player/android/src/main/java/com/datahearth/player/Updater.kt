@@ -48,7 +48,7 @@ object Updater {
                     session.commit(result.intentSender)
                 }
             } catch (e: Exception) {
-                installer.abandonSession(id)
+                runCatching { installer.abandonSession(id) }
                 finish(id, "", e.toString())
             }
         }

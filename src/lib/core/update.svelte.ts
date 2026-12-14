@@ -31,6 +31,7 @@ let held = $state(0);
 // The version whose install ended on a system screen: the "install unknown apps" setting, or the
 // confirmation. Trying again by itself would reopen that screen every hour.
 let asked: string | null = null;
+let installing = false;
 
 const playing = () => nowPlaying.launch !== null || held > 0;
 
@@ -69,10 +70,14 @@ async function download(port: UpdatePort) {
 }
 
 async function install(port: UpdatePort, version: string) {
+	if (installing) return;
+	installing = true;
 	try {
 		if ((await port.install()) !== "installing") asked = version;
 	} catch {
 		update.phase = "failed";
+	} finally {
+		installing = false;
 	}
 }
 
@@ -101,9 +106,10 @@ async function act() {
 				title: opts.title(found.version),
 				seconds: COUNTDOWN_S,
 				note: "",
-				// Playback can start during the countdown, and installing kills the process.
+				// Playback can start during the countdown, and installing kills the process. So can
+				// a tap on Install, which already took this version to the system.
 				ondone: () => {
-					if (!playing()) install(port, found.version);
+					if (!playing() && asked !== found.version) install(port, found.version);
 				},
 			});
 	}

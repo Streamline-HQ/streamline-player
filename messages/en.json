@@ -1139,6 +1139,7 @@
 	"person_link_aria": "{name} on {site} (opens in a new tab)",
 	"update_available": "Version {version} available",
 	"update_install": "Install",
+	"update_by_itself": "It installs by itself once nothing is playing.",
 	"update_in_settings": "Install it from Settings.",
 	"update_countdown_title": "Updating to {version}",
 	"update_failed": "Update failed",
