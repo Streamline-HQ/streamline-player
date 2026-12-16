@@ -352,11 +352,17 @@ onMount(() => {
 
 const toastNow = $derived(activeToast());
 const showUpdate = $derived(
-	announced() && update.phase !== "downloading" && (nowPlaying.launch === null || nowPlaying.mini),
+	announced() && update.phase !== "downloading" && nowPlaying.launch === null && !onboarding,
 );
 </script>
 
-<div class="shell" class:player={inPlayer} class:tabbed={showTabs} class:holed>
+<div
+	class="shell"
+	class:player={inPlayer}
+	class:tabbed={showTabs}
+	class:notified={showUpdate}
+	class:holed
+>
 	<div
 		class="layer"
 		style:--hole-x="{hole?.x ?? 0}px"
@@ -520,7 +526,7 @@ const showUpdate = $derived(
 	{/if}
 
 	{#if showUpdate && update.found}
-		<div class="toasts update" style:--shift="{counting.spec ? COUNTDOWN_SHIFT : 0}px">
+		<div class="toasts update">
 			<UpdateNotice version={update.found.version} oninstall={installNow} ondismiss={dismiss} />
 		</div>
 	{/if}
@@ -601,6 +607,10 @@ const showUpdate = $derived(
 	padding-bottom: calc(var(--tabs-h) + 28px);
 }
 
+.tabbed.notified .content {
+	padding-bottom: calc(var(--tabs-h) + 108px);
+}
+
 /* The pages run up behind the system status bar. Scrolled, their posters and text would pass
    behind the clock: this band takes them out. At the top of a page it stays clear, so a hero
    picture still reaches the edge. */
@@ -643,6 +653,8 @@ const showUpdate = $derived(
 }
 
 .toasts.update {
+	top: auto;
+	bottom: calc(var(--tabs-h) + 12px);
 	z-index: 50;
 	pointer-events: auto;
 }

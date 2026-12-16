@@ -11,6 +11,8 @@ import { onMount } from "svelte";
 const STAGE_WIDTH = 1920;
 let { children }: { children: Snippet } = $props();
 
+let visible = $state(document.visibilityState === "visible");
+
 onMount(() => {
 	const resize = () =>
 		document.documentElement.style.setProperty(
@@ -19,9 +21,14 @@ onMount(() => {
 		);
 	resize();
 	window.addEventListener("resize", resize);
+	const onVisibility = () => {
+		visible = document.visibilityState === "visible";
+	};
+	document.addEventListener("visibilitychange", onVisibility);
 	const stopUpdates = canUpdate ? startUpdates(updatePort) : undefined;
 	return () => {
 		window.removeEventListener("resize", resize);
+		document.removeEventListener("visibilitychange", onVisibility);
 		stopUpdates?.();
 	};
 });
@@ -29,7 +36,8 @@ onMount(() => {
 let toasted: string | undefined;
 $effect(() => {
 	const version = update.found?.version;
-	if (!version || !announced()) return;
+	// The system refuses while the app is out of sight, where a toast would expire unseen.
+	if (!visible || !version || !announced()) return;
 	// Said again once the system has refused to install it alone: Settings is then the only way.
 	const alone = prefs.autoUpdate && update.asked !== version;
 	const key = `${version} ${alone}`;
