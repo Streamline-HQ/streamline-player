@@ -36,7 +36,9 @@ pub struct Markers {
     pub path: String,
     pub intro: Option<[f64; 2]>,
     pub credits: Option<[f64; 2]>,
+    /// Where the intro comes from.
     pub source: Option<Source>,
+    pub credits_source: Option<Source>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,7 +305,8 @@ pub async fn run(
                 .map_or((None, None), |a| from_chapters(&a.chapters));
             Markers {
                 path: path.clone(),
-                source: (intro.is_some() || credits.is_some()).then_some(Source::Chapters),
+                source: intro.map(|_| Source::Chapters),
+                credits_source: credits.map(|_| Source::Chapters),
                 intro,
                 credits,
             }
@@ -331,11 +334,11 @@ pub async fn run(
     for ((m, head), tail) in markers.iter_mut().zip(heads).zip(tails) {
         if m.intro.is_none() && head.is_some() {
             m.intro = head;
-            m.source.get_or_insert(Source::Fingerprint);
+            m.source = Some(Source::Fingerprint);
         }
         if m.credits.is_none() && tail.is_some() {
             m.credits = tail;
-            m.source.get_or_insert(Source::Fingerprint);
+            m.credits_source = Some(Source::Fingerprint);
         }
     }
     markers
