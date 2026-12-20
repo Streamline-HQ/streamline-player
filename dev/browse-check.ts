@@ -96,6 +96,40 @@ eq(next[0]?.pct, 0);
 eq(next[0]?.left, 3000);
 eq(continueWatching([], shows, [done(11, 1), done(12, 1)])[0]?.episodeId, 21);
 eq(continueWatching([], shows, [done(24, 2)]), []);
+// A title taken out of the row: its newest row says so, and older rows of it no longer count.
+const gone = (id: string, w: Partial<Watch>) => row(id, { ...w, hidden: true });
+eq(
+	continueWatching(movies, shows, [
+		gone("ep-24", { series_id: 1, season: 2, episode_id: 24 }),
+		gone("m2", { movie_id: 2 }),
+		row("ep-23", { series_id: 1, season: 2, episode_id: 23 }),
+	]),
+	[],
+);
+// An episode that was only up next carries the mark on a row not started.
+eq(
+	continueWatching([], shows, [
+		gone("ep-22", { series_id: 1, season: 2, episode_id: 22, position_seconds: 0 }),
+		done(21, 2),
+	]),
+	[],
+);
+// Played again, the title has a newer row, and the mark under it is not read.
+eq(
+	continueWatching([], shows, [
+		row("ep-23", { series_id: 1, season: 2, episode_id: 23 }),
+		gone("ep-24", { series_id: 1, season: 2, episode_id: 24 }),
+	]).map((r) => r.episodeId),
+	[23],
+);
+// Put back, an episode that was up next leaves a row not started: the row is up next again.
+eq(
+	continueWatching([], shows, [
+		row("ep-22", { series_id: 1, season: 2, episode_id: 22, position_seconds: 0 }),
+		done(21, 2),
+	])[0]?.episodeId,
+	22,
+);
 const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
 eq(
 	continueWatching(

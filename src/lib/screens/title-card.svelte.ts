@@ -3,7 +3,7 @@ import { clickGroup, clickOne } from "#lib/core/download-ask.svelte.ts";
 import { episodeItem, episodeKey, movieItem, movieKey } from "#lib/core/download-items.ts";
 import { entry } from "#lib/core/downloads.svelte.ts";
 import { bulkState, buttonState } from "#lib/core/downloads-view.ts";
-import { applyWatch, lib } from "#lib/core/library.svelte.ts";
+import { applyHidden, applyWatch, lib } from "#lib/core/library.svelte.ts";
 import { episodeFor, playHref } from "#lib/core/library-view.ts";
 import { type Choice, defaultChoice, storeChoice } from "#lib/core/playback/choice.ts";
 import type { Tracks } from "#lib/core/playback/port.ts";
@@ -16,7 +16,13 @@ import { m as i18n } from "#lib/paraglide/messages.js";
 import { askPort } from "#lib/screens/downloads-port.ts";
 import { downloadWords } from "#lib/ui/download-words.ts";
 import { goto } from "#lib/ui/nav.ts";
-import { canDownload, title as fetchTitle, playbackPort, setWatched } from "#platform";
+import {
+	canDownload,
+	title as fetchTitle,
+	playbackPort,
+	setResumeHidden,
+	setWatched,
+} from "#platform";
 
 export type LangOpen = {
 	kind: Kind;
@@ -132,6 +138,34 @@ export const resumeMark = (r: ResumeItem) => ({
 		title: r.kind === "series" ? `${r.title} ${r.code}` : r.title,
 	}),
 	onclick: () => markResumeWatched(r),
+});
+
+/**
+ * Takes the card's title out of Continue watching, leaving its progress as it is: the row shows it
+ * again once it is played. The toast puts it back, where a toast can hold a button.
+ */
+export async function removeResume(r: Pick<ResumeItem, "mediaId" | "title">, undo = true) {
+	try {
+		applyHidden(await setResumeHidden(r.mediaId, true));
+		toast(i18n.home_resume_removed(), {
+			text: i18n.home_resume_removed_text({ title: r.title }),
+			action: undo
+				? {
+						label: i18n.common_undo(),
+						onclick: async () => {
+							try {
+								applyHidden(await setResumeHidden(r.mediaId, false));
+							} catch {}
+						},
+					}
+				: undefined,
+		});
+	} catch {}
+}
+
+export const resumeRemove = (r: ResumeItem) => ({
+	label: i18n.home_resume_remove({ title: r.title }),
+	onclick: () => removeResume(r),
 });
 
 /** Marking the play under way unwatched puts its position back to 0. */

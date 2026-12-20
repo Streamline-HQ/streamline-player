@@ -1149,5 +1149,11 @@
 	"settings_auto_update_desc": "Downloads new versions on Wi-Fi and installs them when you leave the app, if Android allows it.",
 	"settings_update_check": "Check now",
 	"settings_update_none": "Up to date",
-	"settings_update_downloading": "Downloading… {percent} %"
+	"settings_update_downloading": "Downloading… {percent} %",
+	"common_undo": "Undo",
+	"home_resume_remove": "Remove {title} from Continue watching",
+	"home_resume_removed": "Removed from Continue watching",
+	"home_resume_removed_text": "{title} comes back when you play it again",
+	"home_resume_hold_hint": "Hold OK for more options",
+	"home_resume_remove_short": "Remove from Continue watching"
 }

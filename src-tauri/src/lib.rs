@@ -351,6 +351,21 @@ async fn set_watched(
     .await
 }
 
+/// Takes the title this media belongs to out of Continue watching, or puts it back.
+#[tauri::command]
+async fn set_resume_hidden(
+    api: tauri::State<'_, Api>,
+    media_id: String,
+    hidden: bool,
+) -> Result<Value, String> {
+    api.call(
+        reqwest::Method::PUT,
+        &format!("/watchstate/{media_id}"),
+        Some(json!({ "hidden": hidden })),
+    )
+    .await
+}
+
 #[tauri::command]
 async fn lang_choices(api: tauri::State<'_, Api>) -> Result<Value, String> {
     api.call(reqwest::Method::GET, "/langchoices", None).await
@@ -1025,6 +1040,7 @@ pub fn run() {
             person,
             watch_state,
             set_watched,
+            set_resume_hidden,
             lang_choices,
             set_lang_choice,
             me,

@@ -76,6 +76,8 @@ export type Watch = {
 	position_seconds: number;
 	duration_seconds: number;
 	watched: boolean;
+	/** The user took this row's title out of Continue watching; any play or mark of the media clears it. */
+	hidden?: boolean;
 	/** Absent on a row the app made itself before the server answered. */
 	updated_at?: string;
 };

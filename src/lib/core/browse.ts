@@ -39,7 +39,8 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 /**
  * One entry per title, in the order of `watch` (newest first); a series whose episode is not loaded is skipped.
  * A series is decided by its newest play: unfinished, it resumes; finished, the next episode with a file not
- * watched yet is up next. A title last played over 30 days ago is left out.
+ * watched yet is up next. A title last played over 30 days ago is left out, and so is one whose newest row
+ * is `hidden`: the user took it out of the row, and it comes back with its next play.
  */
 export function continueWatching(
 	movies: Title[],
@@ -56,6 +57,16 @@ export function continueWatching(
 			pct: w.duration_seconds > 0 ? Math.round((w.position_seconds / w.duration_seconds) * 100) : 0,
 			mediaId: w.media_id,
 		};
+		const title =
+			w.series_id !== undefined
+				? `series:${w.series_id}`
+				: w.movie_id !== undefined
+					? `movies:${w.movie_id}`
+					: null;
+		if (w.hidden && title && !seen.has(title)) {
+			seen.add(title);
+			continue;
+		}
 		if (w.series_id !== undefined) {
 			const key = `series:${w.series_id}`;
 			const show = shows.find((t) => t.id === w.series_id);

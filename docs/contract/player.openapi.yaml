@@ -162,6 +162,9 @@ paths:
         The Mark watched and Mark unwatched actions on Detail, and the sync of what a desktop app watched from a download while the server was out of reach.
         The second body carries a position and the time it was recorded; the server applies it only when `at` is later than the state's `updated_at`,
         works out `watched` as a heartbeat does, and answers with the state it now holds, whether or not it applied.
+        The third takes the media's title out of Continue Watching, or puts it back, and leaves the progress alone. Hiding makes the row
+        its title's newest, creating it unstarted when the media had none, so the mark is what Continue Watching reads first for the title;
+        any later play or mark of the media clears it, and a play of another episode makes that one the newest.
       requestBody:
         required: true
         content:
@@ -178,6 +181,10 @@ paths:
                     position_seconds: { type: integer, minimum: 0 }
                     duration_seconds: { type: integer, minimum: 0 }
                     at: { type: string, description: ISO 8601 }
+                - type: object
+                  required: [hidden]
+                  properties:
+                    hidden: { type: boolean }
       responses:
         "200":
           description: The state after the change.
@@ -185,7 +192,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Watch" }
         "400":
-          description: A body that is neither shape, or an `at` that is not a time. `error.code` is `invalid_request`.
+          description: A body that is none of the shapes, or an `at` that is not a time. `error.code` is `invalid_request`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -1346,6 +1353,9 @@ components:
         position_seconds: { type: number }
         duration_seconds: { type: number }
         watched: { type: boolean }
+        hidden:
+          type: boolean
+          description: Present and true while the user has taken this row's title out of Continue Watching.
         updated_at: { type: string }
     Me:
       type: object

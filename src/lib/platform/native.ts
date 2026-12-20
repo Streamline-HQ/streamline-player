@@ -109,6 +109,8 @@ export const library = (kind: Kind) => invoke<{ items: Title[] }>("library", { k
 export const title = (kind: Kind, id: number) => invoke<Title>("title", { kind, id });
 export const person = (id: string) => invoke<Person>("person", { id });
 export const watchState = () => invoke<{ items: Watch[] }>("watch_state").then(listOf);
+export const setResumeHidden = (mediaId: string, hidden: boolean) =>
+	invoke<Watch>("set_resume_hidden", { mediaId, hidden });
 export const setWatched = (mediaId: string, watched: boolean) =>
 	invoke("set_watched", { mediaId, watched });
 

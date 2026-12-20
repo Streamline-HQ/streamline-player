@@ -262,6 +262,8 @@ export const person = (id: string) =>
 		? call<Person>("GET", `/people/${id}`)
 		: fail(JSON.stringify({ error: { code: "not_found" } }));
 export const watchState = () => call<{ items: Watch[] }>("GET", "/watchstate").then(listOf);
+export const setResumeHidden = (mediaId: string, hidden: boolean) =>
+	call<Watch>("PUT", `/watchstate/${mediaId}`, { hidden });
 export const setWatched = (mediaId: string, watched: boolean) =>
 	call("PUT", `/watchstate/${mediaId}`, { watched });
 
