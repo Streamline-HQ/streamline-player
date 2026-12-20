@@ -26,7 +26,13 @@ export type PlayerEvent =
 	| "volume";
 
 /** What each option would do; `video_bit_rate` is the video's own rate, 0 or absent when unknown. */
-export type Decisions = { bit_rate: number; video_bit_rate?: number; decisions: Decision[] };
+export type Decisions = {
+	bit_rate: number;
+	video_bit_rate?: number;
+	/** The codec a video transcode would come out in, where the engine says. */
+	transcode_codec?: string;
+	decisions: Decision[];
+};
 export type Reason = { code: string; text: string };
 export type Session = {
 	session_id: string;

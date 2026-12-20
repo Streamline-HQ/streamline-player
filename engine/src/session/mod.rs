@@ -19,7 +19,7 @@ use crate::caps::Capabilities;
 use crate::config::Config;
 use crate::decision::{
     AudioAction, DvHandling, HdrOut, Mode, Plan, Reason, SessionParams, VideoAction, VideoCodec,
-    decide,
+    decide, transcode_codec,
 };
 use crate::error::{ApiError, ErrorBody};
 use crate::hw::{Backend, Hw};
@@ -87,6 +87,10 @@ pub struct DecisionsResponse {
     pub bit_rate: u64,
     /// The video's own rate, which a transcode is sized from; 0 when the file does not say.
     pub video_bit_rate: u64,
+    /// The codec a video transcode for these capabilities comes out in; absent when the engine
+    /// encodes none the client decodes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcode_codec: Option<&'static str>,
     pub decisions: Vec<DecisionOut>,
 }
 
@@ -503,6 +507,7 @@ impl Sessions {
         Ok(DecisionsResponse {
             bit_rate: analysis.bit_rate,
             video_bit_rate: analysis.video.first().map_or(0, |v| v.bit_rate),
+            transcode_codec: transcode_codec(&r.capabilities, &hw.encoders).map(|(c, _)| c.name()),
             decisions,
         })
     }

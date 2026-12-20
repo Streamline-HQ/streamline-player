@@ -993,6 +993,13 @@ paths:
                     description: >-
                       The video's own rate, which a transcode is sized from; 0 when the file
                       does not say, absent from an engine that does not report it.
+                  transcode_codec:
+                    type: string
+                    enum: [h264, hevc, av1]
+                    description: >-
+                      The codec a video transcode for these capabilities comes out in; absent
+                      when the engine encodes none the client decodes, and from an engine that
+                      does not report it.
                   decisions:
                     type: array
                     items:

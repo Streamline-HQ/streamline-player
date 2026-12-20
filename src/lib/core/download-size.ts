@@ -15,8 +15,12 @@ const HEIGHT_CAP: Record<DownloadQuality, number> = {
 	"1080p": 1080,
 	"720p": 720,
 };
-/** The engine's `MIN_BITRATE_AT_1080P`: under it a downscale of a compressed source falls apart. */
+/**
+ * The engine's `MIN_BITRATE_AT_1080P` and `MIN_H264_BITRATE_AT_1080P`: under them a downscale of a
+ * compressed source falls apart.
+ */
 const MIN_RATE_AT_1080P = 4_000_000;
+const MIN_H264_RATE_AT_1080P = 8_000_000;
 const PIXELS_1080P = 1920 * 1080;
 
 const IMAGE_SUBS = /pgs|dvd|dvb|vobsub|xsub/i;
@@ -55,17 +59,20 @@ export function videoRate(rates: { file: number; video: number }, audio: AudioTr
 /**
  * Bit/s of the video a quality downloads, as the engine sizes a transcode: the source's rate
  * scaled by the pixels kept, not under its minimum for that picture, then the quality's cap. The
- * minimum is the engine's for HEVC and AV1; it is twice that for H.264.
+ * minimum depends on `codec`, the one the engine would encode in: H.264 needs twice what HEVC and
+ * AV1 do. Unknown, it is read as one of those two.
  */
 export function qualityRate(
 	quality: DownloadQuality,
 	rate: number,
 	source?: { width: number; height: number } | null,
+	codec = "",
 ) {
 	const lines = HEIGHT_CAP[quality];
 	if (!source || source.height <= lines) return Math.min(rate, VIDEO_CAP[quality]);
 	const kept = (lines / source.height) ** 2;
-	const floor = (MIN_RATE_AT_1080P * source.width * source.height * kept) / PIXELS_1080P;
+	const min = codec === "h264" ? MIN_H264_RATE_AT_1080P : MIN_RATE_AT_1080P;
+	const floor = (min * source.width * source.height * kept) / PIXELS_1080P;
 	return Math.min(Math.max(rate * kept, Math.min(floor, rate)), VIDEO_CAP[quality]);
 }
 
@@ -73,13 +80,15 @@ export function estimate(i: {
 	quality: DownloadQuality;
 	videoRate: number;
 	source?: { width: number; height: number } | null;
+	/** The codec a transcode comes out in, where the engine says. */
+	codec?: string;
 	minutes: number;
 	audio: AudioTrack[];
 	picked: number[];
 	subs: SubTrack[];
 	pickedSubs: number[];
 }) {
-	const video = bytesOver(qualityRate(i.quality, i.videoRate, i.source), i.minutes);
+	const video = bytesOver(qualityRate(i.quality, i.videoRate, i.source, i.codec), i.minutes);
 	const audioOf = (t: AudioTrack) => audioBytes(t, i.quality, i.minutes);
 	const sum = <T extends { index: number }>(list: T[], on: number[], size: (t: T) => number) =>
 		list.reduce((n, t) => n + (on.includes(t.index) ? size(t) : 0), 0);

@@ -432,6 +432,10 @@ ok(
 eq(qualityRate("720p", 1.2e6, { width: 3840, height: 2160 }), 1.2e6);
 eq(qualityRate("720p", 60e6, { width: 3840, height: 2160 }), 4e6);
 eq(qualityRate("720p", 9e6), 4e6);
+// H.264 needs twice the rate for the same picture, so its minimum holds where HEVC's does not.
+ok(Math.abs(qualityRate("720p", 5.1e6, hd, "h264") - 8e6 * (720 / 1080) ** 2) < 1);
+ok(Math.abs(qualityRate("720p", 5.1e6, hd, "hevc") - 5.1e6 * (720 / 1080) ** 2) < 1);
+eq(qualityRate("1080p", 5.1e6, hd, "h264"), 5.1e6);
 
 const base = {
 	videoRate: 20e6 - 4_600_000 - 640_000,
@@ -459,7 +463,7 @@ const pv = (o: Partial<Parameters<typeof pickView>[0]>, canShow = () => true) =>
 	pickView(
 		{ label: "Dune", count: 1, quality: "original", audio: [1], subs: [], remember: false, ...o },
 		tracks,
-		20e6,
+		{ rate: 20e6, codec: "" },
 		120,
 		canShow,
 		w,

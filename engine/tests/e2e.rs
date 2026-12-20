@@ -1400,6 +1400,7 @@ async fn decisions_preview_every_option_without_starting_anything() {
     assert!(v["bit_rate"].as_u64().unwrap() > 0, "{v}");
     let video = v["video_bit_rate"].as_u64().unwrap();
     assert!(video > 0 && video <= v["bit_rate"].as_u64().unwrap(), "{v}");
+    assert_eq!(v["transcode_codec"], "h264", "{v}");
 
     let original = &v["decisions"][0];
     assert_eq!(original["mode"], "direct", "{v}");

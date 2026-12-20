@@ -26,15 +26,16 @@ export type AskItem = {
 export type AskPort = {
 	downloads: DownloadsPort;
 	tracks(mediaId: string): Promise<Tracks>;
-	/** The file's bit rate and its video's own, each 0 when unknown. */
-	bitRate(mediaId: string): Promise<{ file: number; video: number }>;
+	/** The file's bit rate and its video's own, each 0 when unknown, and the codec a transcode comes out in, empty when unknown. */
+	bitRate(mediaId: string): Promise<{ file: number; video: number; codec: string }>;
 	capabilities(): Promise<unknown>;
 };
 export type PickState = {
 	items: AskItem[];
 	label: string;
 	tracks: Tracks;
-	videoRate: number;
+	/** The video's bit rate, and the codec a transcode of it comes out in. */
+	video: { rate: number; codec: string };
 	quality: DownloadQuality;
 	audio: number[];
 	subs: number[];
@@ -85,7 +86,7 @@ function choiceFor(first: AskItem, tracks: Tracks, genres: string[]): Choice {
 function requestsOf(
 	items: AskItem[],
 	tracks: Tracks,
-	rate: number,
+	video: { rate: number; codec: string },
 	quality: DownloadQuality,
 	audio: number[],
 	subs: number[],
@@ -106,7 +107,8 @@ function requestsOf(
 		size: Math.round(
 			estimate({
 				quality,
-				videoRate: rate,
+				videoRate: video.rate,
+				codec: video.codec,
 				source: tracks.video,
 				minutes: it.minutes,
 				audio: tracks.audio,
@@ -124,14 +126,14 @@ async function begin(
 	p: AskPort,
 	items: AskItem[],
 	tracks: Tracks,
-	rate: number,
+	video: { rate: number; codec: string },
 	quality: DownloadQuality,
 	audio: number[],
 	subs: number[],
 ) {
 	const first = items[0];
 	if (!first) return;
-	const requests = requestsOf(items, tracks, rate, quality, audio, subs);
+	const requests = requestsOf(items, tracks, video, quality, audio, subs);
 	try {
 		await start(p.downloads, requests, await p.capabilities());
 	} catch {
@@ -162,23 +164,23 @@ export async function request(p: AskPort, items: AskItem[], label: string, genre
 	if (!first) return;
 	port = p;
 	let tracks: Tracks;
-	let rate: number;
+	let video: { rate: number; codec: string };
 	try {
 		const [found, rates] = await Promise.all([p.tracks(first.mediaId), p.bitRate(first.mediaId)]);
 		tracks = found;
-		rate = videoRate(rates, tracks.audio);
+		video = { rate: videoRate(rates, tracks.audio), codec: rates.codec };
 	} catch {
 		toast(i18n.settings_err_unknown(), { icon: "wifi", warning: true });
 		return;
 	}
 	const picks = pickDefaults(tracks, choiceFor(first, tracks, genres), canShowSub);
 	const quality = qualityPref();
-	if (!prefs.dlPick) return begin(p, items, tracks, rate, quality, picks.audio, picks.subs);
+	if (!prefs.dlPick) return begin(p, items, tracks, video, quality, picks.audio, picks.subs);
 	asking.pick = {
 		items,
 		label,
 		tracks,
-		videoRate: rate,
+		video,
 		quality,
 		audio: picks.audio,
 		subs: picks.subs,
@@ -194,7 +196,7 @@ export async function confirmPick() {
 		setPref("dlPick", false);
 		setPref("dlQuality", pick.quality === "original" ? "Original" : pick.quality);
 	}
-	await begin(port, pick.items, pick.tracks, pick.videoRate, pick.quality, pick.audio, pick.subs);
+	await begin(port, pick.items, pick.tracks, pick.video, pick.quality, pick.audio, pick.subs);
 }
 
 export const closePick = () => {

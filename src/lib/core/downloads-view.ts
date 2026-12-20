@@ -481,7 +481,7 @@ export function pickView(
 		remember: boolean;
 	},
 	tracks: Tracks,
-	videoRate: number,
+	video: { rate: number; codec: string },
 	minutes: number,
 	canShow: (t: SubTrack) => boolean,
 	w: Words,
@@ -491,7 +491,8 @@ export function pickView(
 		.map((t) => t.index);
 	const est = estimate({
 		quality: p.quality,
-		videoRate,
+		videoRate: video.rate,
+		codec: video.codec,
 		source: tracks.video,
 		minutes,
 		audio: tracks.audio,
