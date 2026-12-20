@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Edge
+
+# The apps' counterpart of the images' `main` tag: a push to main that changes
+# a client rebuilds the Linux bundles and the APK, and replaces the assets of
+# the one `edge` pre-release, whose tag moves to that commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push supersedes the build under way: only the last one is `edge`.
+concurrency:
+  group: edge
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      clients: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.clients == 'true' }}
+    steps:
+      - name: Checkout
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Detect client changes
+        id: filter
+        if: github.event_name == 'push'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # One filter for both apps: they share src/, and assets that all come
+          # from the tagged commit are worth the occasional needless build.
+          filters: |
+            clients:
+              - '.github/workflows/edge.yaml'
+              - '.github/workflows/build.yaml'
+              - '.github/actions/setup/**'
+              - 'src/**'
+              - 'static/**'
+              - 'messages/**'
+              - 'project.inlang/settings.json'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'vite.config.ts'
+              - 'tsconfig.json'
+              - 'src-tauri/**'
+              - 'plugins/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.clients == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build.yaml
+    with:
+      desktop: true
+      android: true
+      version: edge
+    secrets:
+      ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/dist
+
+      # The bundles carry their version in their names; edge's are fixed, so a
+      # download link stays valid from one build to the next.
+      - name: Name the packages
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/edge"
+          find "$RUNNER_TEMP/dist" -type f -print0 | while IFS= read -r -d '' file; do
+            cp "$file" "$RUNNER_TEMP/edge/streamline-player-edge.${file##*.}"
+          done
+          ls -l "$RUNNER_TEMP/edge"
+
+      - name: Publish the edge pre-release
+        run: |
+          set -euo pipefail
+          notes="Built from ${GITHUB_SHA} on main. It is replaced on every change to a client and comes with no changelog."
+          if gh release view edge > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/edge" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+            gh release edit edge --notes "$notes"
+          else
+            gh release create edge --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Streamline Player edge" --notes "$notes"
+          fi
+          gh release upload edge "$RUNNER_TEMP"/edge/* --clobber
