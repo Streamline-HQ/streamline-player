@@ -1,4 +1,5 @@
 import { createSubscriber } from "svelte/reactivity";
+import { onPlayer } from "#platform";
 import { isPhoneSize, type Size, shellSize } from "#lib/platform/form-factor.ts";
 import { FORM_FACTOR, type FormFactor, IS_WEB, TARGET } from "#lib/platform/target.ts";
 
@@ -46,22 +47,13 @@ const subscribe = createSubscriber((update) => {
 		settle = e.active ? undefined : setTimeout(settled, PIP_SETTLE_MS);
 		pip = true;
 	};
-	let stopPip: (() => void) | undefined;
-	let gone = false;
-	if (TARGET === "android")
-		import("@tauri-apps/api/core")
-			.then((t) => t.addPluginListener("player", "pip", onPip))
-			.then((h) => {
-				if (gone) h.unregister();
-				else stopPip = () => h.unregister();
-			})
-			.catch(() => {});
+	// The web build's onPlayer never fires.
+	const stopPip = TARGET === "android" ? onPlayer("pip", onPip) : undefined;
 	window.addEventListener("resize", settled);
 	window.addEventListener("orientationchange", update);
 	coarse.addEventListener("change", update);
 	return () => {
-		gone = true;
-		stopPip?.();
+		stopPip?.then((off) => off()).catch(() => {});
 		clearTimeout(settle);
 		pip = false;
 		window.removeEventListener("resize", settled);
