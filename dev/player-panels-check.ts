@@ -57,7 +57,7 @@ const tracks = (over = {}) => ({
 	container: "mkv",
 	video: { codec: "hevc", width: 3840, height: 1608, hdr: "hdr10" },
 	chapters: [],
-	markers: { intro: null, credits: null },
+	markers: { intro: null, credits: [] },
 	audio: [audio(1, "eng"), audio(2, "fra", "dts", 6)],
 	subtitles: [sub(3), sub(4, { language: "fra", codec: "hdmv_pgs_subtitle" })],
 	fonts: [],

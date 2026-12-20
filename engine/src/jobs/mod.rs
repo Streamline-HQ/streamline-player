@@ -1,4 +1,5 @@
 pub mod callback;
+pub mod credits;
 pub mod download;
 pub mod intro;
 pub mod subtitles;
@@ -45,10 +46,26 @@ pub enum Priority {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum JobSpec {
-    Analyze { path: String },
-    Subtitles { path: String },
-    Intro { paths: Vec<String> },
-    Trickplay { path: String },
+    Analyze {
+        path: String,
+    },
+    Subtitles {
+        path: String,
+    },
+    Intro {
+        paths: Vec<String>,
+        /// Episodes of other seasons, compared against but given no markers of their own.
+        #[serde(default)]
+        references: Vec<String>,
+    },
+    Credits {
+        path: String,
+        #[serde(default)]
+        candidates: Vec<credits::Candidate>,
+    },
+    Trickplay {
+        path: String,
+    },
     Download(Box<download::DownloadSpec>),
 }
 
@@ -58,6 +75,7 @@ impl JobSpec {
             Self::Analyze { .. } => "analyze",
             Self::Subtitles { .. } => "subtitles",
             Self::Intro { .. } => "intro",
+            Self::Credits { .. } => "credits",
             Self::Trickplay { .. } => "trickplay",
             Self::Download(_) => "download",
         }
@@ -68,14 +86,17 @@ impl JobSpec {
     fn kept_source(&self) -> Option<&str> {
         match self {
             Self::Subtitles { path } | Self::Trickplay { path } => Some(path),
-            Self::Analyze { .. } | Self::Intro { .. } | Self::Download(_) => None,
+            Self::Analyze { .. }
+            | Self::Intro { .. }
+            | Self::Credits { .. }
+            | Self::Download(_) => None,
         }
     }
 
     pub fn knows(kind: &str) -> bool {
         matches!(
             kind,
-            "analyze" | "subtitles" | "intro" | "trickplay" | "download"
+            "analyze" | "subtitles" | "intro" | "credits" | "trickplay" | "download"
         )
     }
 }
@@ -503,9 +524,9 @@ async fn execute(
             )
             .await
         }
-        JobSpec::Intro { paths } => {
-            let mut analyses = Vec::with_capacity(paths.len());
-            for path in paths {
+        JobSpec::Intro { paths, references } => {
+            let mut analyses = Vec::with_capacity(paths.len() + references.len());
+            for path in paths.iter().chain(references) {
                 analyses.push(match analyze(cfg, path).await {
                     Ok(a) => Some(a),
                     Err(e) => {
@@ -515,7 +536,13 @@ async fn execute(
                 });
             }
             Ok(serde_json::to_value(
-                intro::run(cfg, paths, &analyses, progress).await,
+                intro::run(cfg, paths, references, &analyses, progress).await,
+            )?)
+        }
+        JobSpec::Credits { path, candidates } => {
+            let analysis = analyze(cfg, path).await?;
+            Ok(serde_json::to_value(
+                credits::run(cfg, path, &analysis, candidates, progress).await?,
             )?)
         }
     }
@@ -1372,7 +1399,14 @@ mod tests {
                 .kept_source()
                 .is_none()
         );
-        assert!(JobSpec::Intro { paths: vec![path] }.kept_source().is_none());
+        assert!(
+            JobSpec::Intro {
+                paths: vec![path],
+                references: vec![]
+            }
+            .kept_source()
+            .is_none()
+        );
     }
 
     #[tokio::test]

@@ -159,6 +159,7 @@ const LABELS: Record<string, string> = {
 	"transcoding.hw_device": "Device",
 	"stream.tonemap": "Convert HDR for SDR screens",
 	"stream.max_live": "Conversions at once",
+	"markers.theintrodb": "Ask TheIntroDB where credits start",
 };
 const DESCS: Record<string, string> = {
 	"stream.max_live": "Players past this limit wait for a free slot.",
@@ -270,6 +271,7 @@ const demo = (): AdminData => ({
 			"player.origins": ["https://watch.example.net"],
 			"player.app_links": ["streamline://signin"],
 			"network.home": ["192.168.1.0/24", "fd00::/8"],
+			"markers.theintrodb": false,
 		},
 		owners: {
 			"transcoding.hw_accel": "engine",
@@ -282,6 +284,7 @@ const demo = (): AdminData => ({
 			"player.origins": "player",
 			"player.app_links": "player",
 			"network.home": "player",
+			"markers.theintrodb": "player",
 		},
 		read_only: { engine: false, player: false },
 		pending: [],
@@ -811,6 +814,15 @@ eq(item(titled(section(build(scanning), "library"), "Folders"), "Series").progre
 
 eq(titled(lib, "Folders").desc, EN.blk_folders_desc);
 const ready = titled(lib, "Getting files ready");
+same(ready.rows[0], {
+	t: "toggle",
+	key: "markers.theintrodb",
+	label: "Ask TheIntroDB where credits start",
+	value: false,
+	disabled: false,
+	locked: false,
+	restart: false,
+});
 same(
 	kinds(ready.rows, "item").map((r) => [r.title, r.buttons[0]?.act]),
 	[["Import settings", { do: "open", path: "/settings/library" }]],

@@ -66,6 +66,9 @@ const STALL_GUESS_MS = 12_000;
 const STEP_UP_HOLD_MS = 60_000;
 const STEP_UP_HOLD_MAX_MS = 16 * 60_000;
 export const UP_NEXT_SECS = 10;
+// The engine measures a file's end from its analysis and the player from the stream, which can differ by a fraction
+// of a segment: credits ending this close to the end run to it.
+const END_SLACK_SECS = 2;
 const STATS_MS = 1000;
 const SUB_OFFSET_LIMIT = 10;
 const AUDIO_DELAY_LIMIT = 500;
@@ -162,12 +165,18 @@ export class Playback {
 		const intro = this.tracks?.markers.intro;
 		return !!intro && this.position >= intro[0] && this.position < intro[1];
 	});
-	// Without a marker the card shows for the very end only, so no episode ending gets cut.
-	readonly creditsAt = $derived.by(
-		() =>
-			this.tracks?.markers.credits?.[0] ??
-			(this.#item.onEnd && this.duration > 0 ? this.duration - UP_NEXT_SECS : null),
-	);
+	readonly #credits = $derived.by(() => {
+		const credits = this.tracks?.markers.credits ?? [];
+		return credits.find(([start, end]) => this.position >= start && this.position < end) ?? null;
+	});
+	// The card waits for credits that run to the end: a scene after them is part of the episode. Without such credits
+	// it shows for the very end only, so no episode ending gets cut.
+	readonly creditsAt = $derived.by(() => {
+		if (this.duration <= 0) return null;
+		const last = this.tracks?.markers.credits.at(-1);
+		if (last && last[1] >= this.duration - END_SLACK_SECS) return last[0];
+		return this.#item.onEnd ? this.duration - UP_NEXT_SECS : null;
+	});
 	readonly upNextOn = $derived.by(
 		() =>
 			!!this.#item.onEnd &&
@@ -177,11 +186,7 @@ export class Playback {
 			!this.ended,
 	);
 	readonly creditsOn = $derived(
-		!!this.tracks?.markers.credits &&
-			!this.upNextOn &&
-			this.creditsAt !== null &&
-			this.position >= this.creditsAt &&
-			this.position < this.duration - 1,
+		!!this.#credits && !this.upNextOn && this.position < this.duration - 1,
 	);
 	readonly chapterName = $derived(
 		this.tracks?.chapters.findLast((c) => this.position >= c.start)?.title ?? "",
@@ -802,8 +807,8 @@ export class Playback {
 	}
 
 	skip() {
-		const end = this.introOn ? this.tracks?.markers.intro?.[1] : undefined;
-		if (end === undefined) return this.#finish();
+		const end = this.introOn ? this.tracks?.markers.intro?.[1] : this.#credits?.[1];
+		if (end === undefined || end >= this.duration - END_SLACK_SECS) return this.#finish();
 		this.seekTo(end);
 	}
 

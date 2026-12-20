@@ -146,6 +146,7 @@ const LABELS: Record<string, () => string> = {
 	"player.origins": i18n.server_set_player_origins,
 	"player.app_links": i18n.server_set_app_links,
 	"network.home": i18n.server_set_network_home,
+	"markers.theintrodb": i18n.server_set_theintrodb,
 };
 
 const DESCS: Record<string, () => string> = {
@@ -159,6 +160,7 @@ const DESCS: Record<string, () => string> = {
 	"player.origins": i18n.server_desc_player_origins,
 	"player.app_links": i18n.server_desc_app_links,
 	"network.home": i18n.server_desc_network_home,
+	"markers.theintrodb": i18n.server_desc_theintrodb,
 };
 
 const CHOICES: Record<string, () => string> = {

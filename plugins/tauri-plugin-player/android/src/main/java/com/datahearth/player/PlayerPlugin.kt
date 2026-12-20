@@ -121,6 +121,12 @@ class ServiceArgs {
 }
 
 @InvokeArg
+class UpdateArgs {
+    lateinit var path: String
+    var silent: Boolean = false
+}
+
+@InvokeArg
 class FrameRateArgs {
     var mode: String = "off"
 }
@@ -661,6 +667,33 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
     fun metered(invoke: Invoke) {
         val net = activity.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         invoke.resolve(JSObject().apply { put("metered", net.isActiveNetworkMetered) })
+    }
+
+    /** Rust only, like `metered`: the package that installed this one, null when it was sideloaded. */
+    @Command
+    fun installSource(invoke: Invoke) {
+        val packages = activity.packageManager
+        val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            packages.getInstallSourceInfo(activity.packageName).installingPackageName
+        } else {
+            @Suppress("DEPRECATION")
+            packages.getInstallerPackageName(activity.packageName)
+        }
+        invoke.resolve(JSObject().apply { put("installer", installer ?: org.json.JSONObject.NULL) })
+    }
+
+    /** Rust only, like `metered`. */
+    @Command
+    fun installUpdate(invoke: Invoke) {
+        val args = invoke.parseArgs(UpdateArgs::class.java)
+        val apk = File(args.path).canonicalFile
+        if (!apk.isFile || !apk.startsWith(activity.cacheDir.canonicalFile)) {
+            invoke.reject("not a file of the cache directory")
+            return
+        }
+        Updater.install(activity, apk, args.silent) { status, error ->
+            if (error != null) invoke.reject(error) else invoke.resolve(JSObject().apply { put("status", status) })
+        }
     }
 
     @Command

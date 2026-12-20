@@ -1474,7 +1474,7 @@ components:
       properties:
         values:
           type: object
-          description: "The engine's keys transcoding.hw_accel, transcoding.hw_device, stream.tonemap and stream.max_live (absent while the engine cannot be reached), and the player's engine.url, engine.public_url, player.url (strings), player.origins, player.app_links and network.home (string arrays)."
+          description: "The engine's keys transcoding.hw_accel, transcoding.hw_device, stream.tonemap and stream.max_live (absent while the engine cannot be reached), and the player's engine.url, engine.public_url, player.url (strings), player.origins, player.app_links and network.home (string arrays) and markers.theintrodb (boolean)."
           additionalProperties: { $ref: "#/components/schemas/SettingValue" }
         owners:
           type: object
@@ -1829,6 +1829,12 @@ components:
       maxItems: 2
       items: { type: number }
       nullable: true
+    CreditsSpan:
+      type: array
+      description: Start and end, in seconds, of one stretch of credits.
+      minItems: 2
+      maxItems: 2
+      items: { type: number }
     Tracks:
       type: object
       required: [preparing, container, video, chapters, markers, audio, subtitles, fonts, trickplay]
@@ -1860,7 +1866,12 @@ components:
           required: [intro, credits]
           properties:
             intro: { $ref: "#/components/schemas/Span" }
-            credits: { $ref: "#/components/schemas/Span" }
+            credits:
+              type: array
+              description: >-
+                Every stretch of credits, sorted and apart, each at least 15 s long. A scene between two
+                of them, or after the last one when it ends before the file does, is part of the title.
+              items: { $ref: "#/components/schemas/CreditsSpan" }
         audio:
           type: array
           items: { $ref: "#/components/schemas/AudioTrack" }

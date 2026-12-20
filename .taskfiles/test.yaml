@@ -11,6 +11,11 @@ tasks:
     desc: Run the Rust tests of the whole workspace
     cmd: cargo test --workspace
 
+  credits:
+    desc: "Measure end-credits detection on hand-labelled files: task test:credits -- MANIFEST [--fit]"
+    dir: engine
+    cmd: cargo run --release --bin credits-eval -- {{.CLI_ARGS}}
+
   contract:stack:
     desc: Run the contract checks against a real Streamline with the player extension and the engine
     cmd: >-
@@ -55,6 +60,7 @@ tasks:
       - node --import ./dev/controller-check/register.mjs dev/server-store-check.ts
       - node dev/shaka-caps-check.ts
       - node dev/trickplay-check.ts
+      - node --import ./dev/controller-check/register.mjs dev/update-check.ts
       - node dev/messages-check.ts
       - node dev/shortcuts-check.ts
       - node dev/contract/proxy-check.ts

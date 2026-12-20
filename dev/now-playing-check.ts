@@ -24,7 +24,7 @@ const tracks = {
 	container: "mkv",
 	video: null,
 	chapters: [],
-	markers: { intro: null, credits: null },
+	markers: { intro: null, credits: [] },
 	audio: [],
 	subtitles: [],
 	fonts: [],

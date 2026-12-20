@@ -1,6 +1,7 @@
 {
   lib,
   callPackage,
+  fetchurl,
   rustPlatform,
   symlinkJoin,
   pkg-config,
@@ -29,6 +30,10 @@ rustPlatform.buildRustPackage {
     "-p"
     "engine"
   ];
+  # build.rs would download it, which the sandbox forbids.
+  env.TEXT_DET_MODEL = fetchurl {
+    inherit (lib.importJSON ../../engine/models/text_det.json) url sha256;
+  };
   # nixpkgs' cargo setup hook exports AWS_LC_SYS_USE_SYSTEM=1, so rustls'
   # aws-lc-sys links nixpkgs' aws-lc, found through pkg-config.
   nativeBuildInputs = [ pkg-config ];

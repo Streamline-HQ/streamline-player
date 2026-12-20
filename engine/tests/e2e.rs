@@ -1210,8 +1210,9 @@ async fn hdr10_tonemapped_cpu() {
 }
 
 /// A random tune per seed, a new note every third of a second: same seed, same audio. Steady
-/// noise won't do, its fingerprints all look alike. `segments` is (seed, seconds).
-fn make_episode(path: &Path, segments: &[(u32, u32)]) {
+/// noise won't do, its fingerprints all look alike. `segments` is (seed, seconds), `chapter` a
+/// named span in seconds.
+fn make_episode(path: &Path, segments: &[(u32, u32)], chapter: Option<(&str, u32, u32)>) {
     let mut cmd = std::process::Command::new("ffmpeg");
     cmd.args(["-nostdin", "-y", "-hide_banner", "-loglevel", "error"]);
     for (seed, secs) in segments {
@@ -1221,6 +1222,18 @@ fn make_episode(path: &Path, segments: &[(u32, u32)]) {
         ));
     }
     let inputs: String = (0..segments.len()).map(|i| format!("[{i}:a]")).collect();
+    if let Some((title, start, end)) = chapter {
+        let meta = path.with_extension("ffmeta");
+        std::fs::write(
+            &meta,
+            format!(
+                ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART={start}\nEND={end}\ntitle={title}\n"
+            ),
+        )
+        .unwrap();
+        cmd.arg("-i").arg(meta);
+        cmd.args(["-map_chapters", &segments.len().to_string()]);
+    }
     cmd.arg("-filter_complex")
         .arg(format!("{inputs}concat=n={}:v=0:a=1[a]", segments.len()))
         .args(["-map", "[a]", "-c:a", "flac"])
@@ -1239,8 +1252,12 @@ async fn intro_job_finds_the_shared_intro_and_credits_of_a_season() {
         e.root.join("b.mkv"),
         e.root.join("gone.mkv"),
     );
-    make_episode(&a, &[(11, 5), (1, 30), (12, 90), (2, 20), (13, 5)]);
-    make_episode(&b, &[(21, 20), (1, 30), (22, 80), (2, 20)]);
+    make_episode(
+        &a,
+        &[(11, 5), (1, 30), (12, 90), (2, 20), (13, 5)],
+        Some(("Opening", 5, 35)),
+    );
+    make_episode(&b, &[(21, 20), (1, 30), (22, 80), (2, 20)], None);
     let paths: Vec<String> = [&a, &broken, &b]
         .iter()
         .map(|p| p.display().to_string())
@@ -1274,12 +1291,15 @@ async fn intro_job_finds_the_shared_intro_and_credits_of_a_season() {
             "{got} is not about {want}: {result}"
         );
     };
-    assert_eq!(result[0]["source"], "fingerprint", "{result}");
+    assert_eq!(result[0]["source"], "chapters", "{result}");
+    assert_eq!(result[0]["credits_source"], "fingerprint", "{result}");
     near(&result[0]["intro"][0], 5.0);
     near(&result[0]["intro"][1], 35.0);
     near(&result[0]["credits"][0], 125.0);
     near(&result[0]["credits"][1], 145.0);
     assert_eq!(result[1]["intro"], Value::Null, "{result}");
+    assert_eq!(result[1]["credits_source"], Value::Null, "{result}");
+    assert_eq!(result[2]["source"], "fingerprint", "{result}");
     near(&result[2]["intro"][0], 20.0);
     near(&result[2]["credits"][0], 130.0);
 }

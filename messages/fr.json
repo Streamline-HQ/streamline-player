@@ -610,6 +610,7 @@
 	"server_desc_player_origins": "La connexion ne revient qu’à ces adresses : schéma, hôte et port, rien après.",
 	"server_desc_player_url": "Les TV affichent cette adresse, avec leur code, dans le lien d’appairage et le QR code.",
 	"server_desc_tonemap": "Applique un mappage tonal au HDR10 et au Dolby Vision pour les lecteurs qui n’affichent pas le HDR. Désactivé, le HDR part tel quel et les couleurs paraissent délavées.",
+	"server_desc_theintrodb": "Cherche chaque film et épisode sur TheIntroDB, où des spectateurs partagent les temps des génériques, pour aider à trouver le générique de fin. Seul le numéro TMDB ou TVDB du titre est envoyé. Les hôtes de l’extension doivent inclure api.theintrodb.org.",
 	"server_engine_build": "{version} · API {api}",
 	"server_expires_one": "expire dans {count} jour",
 	"server_expires_other": "expire dans {count} jours",
@@ -723,6 +724,7 @@
 	"server_set_player_origins": "Origines du lecteur web",
 	"server_set_player_url": "Adresse du lecteur web",
 	"server_set_tonemap": "Convertir le HDR pour les écrans SDR",
+	"server_set_theintrodb": "Demander à TheIntroDB où commence le générique",
 	"server_shows_one": "{count} série",
 	"server_shows_other": "{count} séries",
 	"server_size_b": "{n} o",
@@ -1136,5 +1138,16 @@
 	"person_birthplace": "Lieu de naissance",
 	"person_born_on": "Naissance : {date}",
 	"person_born_in": "Naissance : {date}, {place}",
-	"person_link_aria": "{name} sur {site} (s’ouvre dans un nouvel onglet)"
+	"person_link_aria": "{name} sur {site} (s’ouvre dans un nouvel onglet)",
+	"update_available": "Version {version} disponible",
+	"update_install": "Installer",
+	"update_by_itself": "Elle s’installe toute seule quand vous quittez l’application, si Android le permet.",
+	"update_in_settings": "Installez-la depuis les Réglages.",
+	"update_failed": "La mise à jour a échoué",
+	"settings_updates": "Mises à jour",
+	"settings_auto_update": "Mises à jour automatiques",
+	"settings_auto_update_desc": "Télécharge les nouvelles versions en Wi-Fi et les installe quand vous quittez l’application, si Android le permet.",
+	"settings_update_check": "Vérifier maintenant",
+	"settings_update_none": "À jour",
+	"settings_update_downloading": "Téléchargement… {percent} %"
 }

@@ -36,14 +36,68 @@ pub struct Markers {
     pub path: String,
     pub intro: Option<[f64; 2]>,
     pub credits: Option<[f64; 2]>,
+    /// Where the intro comes from.
     pub source: Option<Source>,
+    pub credits_source: Option<Source>,
 }
 
-fn is_named(title: &str, names: &[&str]) -> bool {
-    title
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Opening,
+    Ending,
+}
+
+/// Chapter names, longest first: "Générique de fin" is an ending though "générique" alone opens.
+const NAMES: [(&str, Part); 31] = [
+    ("générique de fin", Part::Ending),
+    ("generique de fin", Part::Ending),
+    ("générique de début", Part::Opening),
+    ("generique de debut", Part::Opening),
+    ("créditos finales", Part::Ending),
+    ("creditos finales", Part::Ending),
+    ("créditos iniciales", Part::Opening),
+    ("titoli di coda", Part::Ending),
+    ("titoli di testa", Part::Opening),
+    ("opening credits", Part::Opening),
+    ("end credits", Part::Ending),
+    ("closing credits", Part::Ending),
+    ("end titles", Part::Ending),
+    ("napisy końcowe", Part::Ending),
+    ("op", Part::Opening),
+    ("opening", Part::Opening),
+    ("intro", Part::Opening),
+    ("vorspann", Part::Opening),
+    ("générique", Part::Opening),
+    ("generique", Part::Opening),
+    ("オープニング", Part::Opening),
+    ("ed", Part::Ending),
+    ("ending", Part::Ending),
+    ("credits", Part::Ending),
+    ("closing", Part::Ending),
+    ("outro", Part::Ending),
+    ("abspann", Part::Ending),
+    ("nachspann", Part::Ending),
+    ("aftiteling", Part::Ending),
+    ("créditos", Part::Ending),
+    ("エンディング", Part::Ending),
+];
+
+/// Which part of an episode a chapter title names, if any: its words, lowercased and without a
+/// trailing number ("ED1"), hold one of `NAMES` as a run of whole words.
+fn part(title: &str) -> Option<Part> {
+    let lower = title.to_lowercase();
+    let words: Vec<&str> = lower
         .split(|c: char| !c.is_alphanumeric())
         .map(|word| word.trim_end_matches(|c: char| c.is_ascii_digit()))
-        .any(|word| names.iter().any(|n| word.eq_ignore_ascii_case(n)))
+        .filter(|word| !word.is_empty())
+        .collect();
+    NAMES.iter().find_map(|(name, part)| {
+        let name: Vec<&str> = name.split(' ').collect();
+        words
+            .windows(name.len())
+            .any(|w| w == name.as_slice())
+            .then_some(*part)
+    })
 }
 
 fn span(c: &Chapter) -> Option<[f64; 2]> {
@@ -52,8 +106,8 @@ fn span(c: &Chapter) -> Option<[f64; 2]> {
 
 /// Chapter markers: the first opening, and the last ending.
 pub fn from_chapters(chapters: &[Chapter]) -> (Option<[f64; 2]>, Option<[f64; 2]>) {
-    let opening = |c: &&Chapter| is_named(&c.title, &["op", "opening", "intro"]);
-    let ending = |c: &&Chapter| !opening(c) && is_named(&c.title, &["ed", "ending", "credits"]);
+    let opening = |c: &&Chapter| part(&c.title) == Some(Part::Opening);
+    let ending = |c: &&Chapter| part(&c.title) == Some(Part::Ending);
     (
         chapters.iter().find(opening).and_then(span),
         chapters.iter().rev().find(ending).and_then(span),
@@ -233,9 +287,12 @@ fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<[f64; 2]>> {
 
 /// A season's markers, in the order of `paths`. A file that can't be read gets no markers and
 /// doesn't cost the others theirs: Streamline sends the season again when an episode changes.
+/// `references` are compared with like `paths` but get no markers; `analyses` covers `paths` then
+/// `references`.
 pub async fn run(
     cfg: &Config,
     paths: &[String],
+    references: &[String],
     analyses: &[Option<Analysis>],
     progress: &(dyn Fn(f32) + Send + Sync),
 ) -> Vec<Markers> {
@@ -248,17 +305,19 @@ pub async fn run(
                 .map_or((None, None), |a| from_chapters(&a.chapters));
             Markers {
                 path: path.clone(),
-                source: (intro.is_some() || credits.is_some()).then_some(Source::Chapters),
+                source: intro.map(|_| Source::Chapters),
+                credits_source: credits.map(|_| Source::Chapters),
                 intro,
                 credits,
             }
         })
         .collect();
-    if paths.len() < 2 {
+    if paths.len() + references.len() < 2 {
         return markers;
     }
     let inputs: Vec<Option<(std::path::PathBuf, f64)>> = paths
         .iter()
+        .chain(references)
         .zip(analyses)
         .map(|(path, a)| {
             let a = a.as_ref().filter(|a| !a.audio.is_empty())?;
@@ -275,11 +334,11 @@ pub async fn run(
     for ((m, head), tail) in markers.iter_mut().zip(heads).zip(tails) {
         if m.intro.is_none() && head.is_some() {
             m.intro = head;
-            m.source.get_or_insert(Source::Fingerprint);
+            m.source = Some(Source::Fingerprint);
         }
         if m.credits.is_none() && tail.is_some() {
             m.credits = tail;
-            m.source.get_or_insert(Source::Fingerprint);
+            m.credits_source = Some(Source::Fingerprint);
         }
     }
     markers
@@ -337,6 +396,28 @@ mod tests {
         assert_eq!(
             from_chapters(&[chapter(0.0, 10.0, "Stopover"), chapter(10.0, 20.0, "Edge")]),
             (None, None)
+        );
+    }
+
+    #[test]
+    fn chapter_names_in_other_languages() {
+        let french = [
+            chapter(0.0, 80.0, "Générique"),
+            chapter(80.0, 1300.0, "Épisode"),
+            chapter(1300.0, 1380.0, "Générique de fin"),
+        ];
+        assert_eq!(
+            from_chapters(&french),
+            (Some([0.0, 80.0]), Some([1300.0, 1380.0]))
+        );
+        let others = [
+            chapter(0.0, 10.0, "Vorspann"),
+            chapter(5000.0, 5400.0, "Abspann"),
+            chapter(5400.0, 5500.0, "Titoli di coda"),
+        ];
+        assert_eq!(
+            from_chapters(&others),
+            (Some([0.0, 10.0]), Some([5400.0, 5500.0]))
         );
     }
 

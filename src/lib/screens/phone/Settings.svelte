@@ -13,6 +13,7 @@ import { type ChoiceKey, prefs, setPref, type ToggleKey } from "#lib/core/prefs.
 import { languageName, QUALITIES, shown, subtitleLanguageName } from "#lib/core/prefs-labels.ts";
 import { pendingPairs } from "#lib/core/admin.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
+import { update } from "#lib/core/update.svelte.ts";
 import type { Device, DeviceInfo } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { IS_WEB } from "#lib/platform/target.ts";
@@ -24,6 +25,7 @@ import Art from "#lib/ui/Art.svelte";
 import Avatar from "#lib/ui/Avatar.svelte";
 import Button from "#lib/ui/Button.svelte";
 import { downloadWords } from "#lib/ui/download-words.ts";
+import { updateAction, updateStatus } from "#lib/ui/update-words.ts";
 import Icon, { type IconName } from "#lib/ui/Icon.svelte";
 import { goto } from "#lib/ui/nav.ts";
 import StorageMeter from "#lib/ui/StorageMeter.svelte";
@@ -32,6 +34,7 @@ import {
 	artwork,
 	authState,
 	canDownload,
+	canUpdate,
 	deviceInfo,
 	devices as listDevices,
 	home,
@@ -139,6 +142,7 @@ const choice = (key: ChoiceKey, vals: string[]) =>
 		label: v === "Original language" ? i18n.value_original_short() : shown(key, v),
 	}));
 const toggle = (key: ToggleKey) => (on: boolean) => setPref(key, on);
+const updating = $derived(updateAction());
 
 const selfDevice = $derived(devices.find((d) => d.current));
 const others = $derived(otherDevices(devices));
@@ -479,6 +483,28 @@ onMount(() => {
 								labels={storage.labels}
 							/>
 						{/if}
+					{/snippet}
+				</PhoneRow>
+			</div>
+		</section>
+	{/if}
+
+	{#if canUpdate}
+		<section>
+			<h2>{i18n.settings_updates()}</h2>
+			<div class="card">
+				{@render flag(i18n.settings_auto_update(), "autoUpdate", i18n.settings_auto_update_desc())}
+				<PhoneRow label={updateStatus()}>
+					{#snippet control()}
+						<span class="tall">
+							<Button
+								variant="secondary"
+								disabled={update.phase === "downloading"}
+								onclick={updating.run}
+							>
+								{updating.label}
+							</Button>
+						</span>
 					{/snippet}
 				</PhoneRow>
 			</div>

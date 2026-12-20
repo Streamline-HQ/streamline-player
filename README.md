@@ -17,7 +17,7 @@ The app for watching your [Streamline](https://github.com/DataHearth/streamline)
 
 ## Install
 
-There is no app release yet: build it from source (see [Development](#development)).
+There is no app release yet: build it from source (see [Development](#development)), or take the latest build of `main` from the [`edge` pre-release](https://github.com/Streamline-HQ/streamline-player/releases/tag/edge): an APK and the Linux bundles (deb, rpm, AppImage), replaced on every change to the apps.
 
 ### The engine
 

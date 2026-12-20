@@ -22,6 +22,7 @@ const DEFAULTS = {
 	dlPick: true,
 	cellular: "No limit",
 	wifiOnly: false,
+	autoUpdate: true,
 };
 export type Prefs = typeof DEFAULTS;
 export type ChoiceKey = { [K in keyof Prefs]: Prefs[K] extends string ? K : never }[keyof Prefs];

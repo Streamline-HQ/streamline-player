@@ -30,6 +30,7 @@ import { net, watchOnline } from "#lib/core/online.svelte.ts";
 import { nowPlaying, stop, toFull } from "#lib/core/playback/now-playing.svelte.ts";
 import { prefs } from "#lib/core/prefs.svelte.ts";
 import { activeToast, toast } from "#lib/core/toast.svelte.ts";
+import { announced, dismiss, installNow, startUpdates, update } from "#lib/core/update.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { adminPort } from "#lib/screens/admin/port.ts";
 import CardLangPopover from "#lib/screens/CardLangPopover.svelte";
@@ -48,9 +49,11 @@ import MiniPlayer from "#lib/ui/MiniPlayer.svelte";
 import { goto } from "#lib/ui/nav.ts";
 import { presence } from "#lib/ui/presence.svelte.ts";
 import { provideScroll } from "#lib/ui/scroll.ts";
+import UpdateNotice from "#lib/ui/UpdateNotice.svelte";
 import {
 	activity,
 	canDownload,
+	canUpdate,
 	title as fetchTitle,
 	home,
 	library,
@@ -61,6 +64,7 @@ import {
 	setWifiOnly,
 	syncOffline,
 	takeLaunchRoute,
+	updatePort,
 	watchState,
 } from "#platform";
 import { afterNavigate, beforeNavigate } from "$app/navigation";
@@ -321,6 +325,7 @@ onMount(() => {
 			() => (gone = true),
 		);
 	}
+	if (canUpdate) stops.push(startUpdates(updatePort));
 	const openLaunchRoute = () => {
 		if (canDownload)
 			takeLaunchRoute().then(
@@ -349,9 +354,18 @@ onMount(() => {
 });
 
 const toastNow = $derived(activeToast());
+const showUpdate = $derived(
+	announced() && update.phase !== "downloading" && nowPlaying.launch === null && !onboarding,
+);
 </script>
 
-<div class="shell" class:player={inPlayer} class:tabbed={showTabs} class:holed>
+<div
+	class="shell"
+	class:player={inPlayer}
+	class:tabbed={showTabs}
+	class:notified={showUpdate}
+	class:holed
+>
 	<div
 		class="layer"
 		style:--hole-x="{hole?.x ?? 0}px"
@@ -514,6 +528,12 @@ const toastNow = $derived(activeToast());
 		</div>
 	{/if}
 
+	{#if showUpdate && update.found}
+		<div class="toasts update">
+			<UpdateNotice version={update.found.version} oninstall={installNow} ondismiss={dismiss} />
+		</div>
+	{/if}
+
 	{#if toastNow}
 		<div class="toasts" style:--shift="{counting.spec ? COUNTDOWN_SHIFT : 0}px">
 			{#key toastNow.title}
@@ -590,6 +610,10 @@ const toastNow = $derived(activeToast());
 	padding-bottom: calc(var(--tabs-h) + 28px);
 }
 
+.tabbed.notified .content {
+	padding-bottom: calc(var(--tabs-h) + 108px);
+}
+
 /* The pages run up behind the system status bar. Scrolled, their posters and text would pass
    behind the clock: this band takes them out. At the top of a page it stays clear, so a hero
    picture still reaches the edge. */
@@ -629,6 +653,13 @@ const toastNow = $derived(activeToast());
 .toasts :global(.sl-toast),
 .toasts :global(.sl-cdtoast) {
 	width: 100%;
+}
+
+.toasts.update {
+	top: auto;
+	bottom: calc(var(--tabs-h) + 12px);
+	z-index: 50;
+	pointer-events: auto;
 }
 
 .toasts.countdown {

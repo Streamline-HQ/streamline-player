@@ -1,13 +1,20 @@
 <script lang="ts">
 import Icon, { type IconName } from "#lib/ui/Icon.svelte";
+import type { Snippet } from "svelte";
 
 let {
 	status,
 	icon,
 	title,
 	detail,
-}: { status: "paused" | "failed" | "wanted"; icon: IconName; title: string; detail?: string } =
-	$props();
+	actions,
+}: {
+	status: "paused" | "failed" | "wanted";
+	icon: IconName;
+	title: string;
+	detail?: string;
+	actions?: Snippet;
+} = $props();
 </script>
 
 <div class="banner" style:--c="var(--status-{status})">
@@ -18,6 +25,9 @@ let {
 			<div class="d">{detail}</div>
 		{/if}
 	</div>
+	{#if actions}
+		<div class="actions">{@render actions()}</div>
+	{/if}
 </div>
 
 <style>
@@ -46,5 +56,13 @@ let {
 	margin-top: 2px;
 	font-size: 12px;
 	color: var(--fg-muted);
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	align-self: center;
+	margin-left: auto;
 }
 </style>
