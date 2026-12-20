@@ -1,4 +1,4 @@
-package com.datahearth.streamline_player
+package io.github.datahearth.streamline_player
 
 import android.os.Bundle
 import androidx.activity.enableEdgeToEdge
