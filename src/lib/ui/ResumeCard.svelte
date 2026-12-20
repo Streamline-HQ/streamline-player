@@ -136,7 +136,7 @@ const h = hold(
 			{#if beside}
 				<button type="button" class="slp-glass" aria-label={beside.label} onclick={beside.onclick}>
 					<Tip text={beside.label} />
-					<WatchGlyph on={false} size={15} stroke={1.9} />
+					<WatchGlyph on={false} size={16} stroke={1.9} />
 				</button>
 			{/if}
 			{#if lang}
