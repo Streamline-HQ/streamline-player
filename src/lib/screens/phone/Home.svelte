@@ -20,7 +20,7 @@ import { picture, syncPicture } from "#lib/core/picture.svelte.ts";
 import type { Kind, Title } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import LoadFailed from "#lib/screens/LoadFailed.svelte";
-import { titleCard } from "#lib/screens/title-card.svelte.ts";
+import { resumeRemove, titleCard } from "#lib/screens/title-card.svelte.ts";
 import Art from "#lib/ui/Art.svelte";
 import Avatar from "#lib/ui/Avatar.svelte";
 import { activityWords } from "#lib/ui/activity-words.ts";
@@ -421,6 +421,7 @@ $effect(() => {
 								reset={c?.reset}
 								mark={c?.mark}
 								oninfo={() => open(r.kind, r.id, r.season)}
+								remove={resumeRemove(r)}
 								onclick={() => playResume(r)}
 							/>
 						{/each}

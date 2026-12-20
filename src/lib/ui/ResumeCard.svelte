@@ -22,6 +22,7 @@ let {
 	reset,
 	mark,
 	oninfo,
+	remove,
 	beside,
 	lang,
 	onclick,
@@ -34,17 +35,20 @@ let {
 	progress: number;
 	left?: string;
 	width?: number;
-	/** Phone: the three below come up over the still after a long press. */
+	/** Phone: these two, the title's page and `remove` come up over the still after a long press. */
 	reset?: Action;
 	mark?: Action & { on: boolean };
+	/** Opens the title's page without playing. */
 	oninfo?: () => void;
-	/** Desktop: shown beside the play button while the card is hovered. */
+	/** Takes the title out of the row. */
+	remove?: Action;
+	/** Desktop: shown beside the play button while the card is hovered, with the title's page and `remove`. */
 	beside?: Action;
 	lang?: Lang;
 	onclick: () => void;
 } = $props();
 
-const has = $derived(!!(reset || mark || oninfo));
+const has = $derived(!!(reset || mark));
 let box = $state<HTMLElement>();
 const h = hold(
 	() => box,
@@ -118,16 +122,21 @@ const h = hold(
 					<Icon name="info" />
 				</button>
 			{/if}
+			{#if remove}
+				<button type="button" class="slp-glass" aria-label={remove.label} onclick={remove.onclick}>
+					<Icon name="x" />
+				</button>
+			{/if}
 		</span>
 	</div>
-{:else if beside || lang}
+{:else if beside || lang || oninfo || remove}
 	<div class="beside-box">
 		{@render card(onclick)}
 		<span class="beside" style:width="{width}px">
 			{#if beside}
 				<button type="button" class="slp-glass" aria-label={beside.label} onclick={beside.onclick}>
 					<Tip text={beside.label} />
-					<WatchGlyph on={false} size={15} stroke={1.9} />
+					<WatchGlyph on={false} size={16} stroke={1.9} />
 				</button>
 			{/if}
 			{#if lang}
@@ -143,7 +152,26 @@ const h = hold(
 					<Icon name="languages" />
 				</button>
 			{/if}
+			{#if oninfo}
+				<button
+					type="button"
+					class="slp-glass"
+					aria-label={i18n.common_more_info()}
+					onclick={oninfo}
+				>
+					<Tip text={i18n.common_more_info()} />
+					<Icon name="info" />
+				</button>
+			{/if}
 		</span>
+		{#if remove}
+			<span class="away" style:width="{width}px">
+				<button type="button" class="slp-glass" aria-label={remove.label} onclick={remove.onclick}>
+					<Tip text={remove.label} />
+					<Icon name="x" />
+				</button>
+			</span>
+		{/if}
 	</div>
 {:else}
 	{@render card(onclick)}
@@ -180,12 +208,29 @@ const h = hold(
 	transition: opacity 180ms var(--ease);
 }
 
-.beside > button {
+/* Apart from the actions on the title, in the corner where a card is dismissed. */
+.away {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	justify-content: flex-end;
+	padding: 10px 10px 0 0;
+	box-sizing: border-box;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 180ms var(--ease);
+}
+
+.beside > button,
+.away > button {
 	pointer-events: auto;
 }
 
 .beside-box:hover .beside,
-.beside-box:focus-within .beside {
+.beside-box:focus-within .beside,
+.beside-box:hover .away,
+.beside-box:focus-within .away {
 	opacity: 1;
 }
 

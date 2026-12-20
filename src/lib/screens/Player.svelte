@@ -94,6 +94,7 @@ import {
 	noteOffline,
 	playbackPort,
 	setFullscreen,
+	syncOffline,
 	watchState,
 } from "#platform";
 import { afterNavigate, beforeNavigate } from "$app/navigation";
@@ -188,6 +189,11 @@ const controlsOn = $derived(!!pb && (controls || (!pb.playing && !pb.buffering) 
 const showBar = $derived(controlsOn && !pb?.ended && !pb?.halt);
 
 // Where a launch gets its server calls: the server's, or the saved file's when that is all there is.
+// A download's position reaches Streamline while it plays, whenever the server is there to take it.
+const syncNotes = async () => {
+	if (net.online) await syncOffline();
+};
+
 async function openLocal(
 	entry: DownloadEntry,
 	resuming: boolean,
@@ -211,7 +217,7 @@ async function openLocal(
 		duration: entry.meta.runtime * 60,
 		size: entry.bytes,
 	};
-	return { launch, port: localPort(playbackPort, file, noteOffline) };
+	return { launch, port: localPort(playbackPort, file, noteOffline, syncNotes) };
 }
 
 async function downloaded(key: string | null) {

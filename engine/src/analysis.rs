@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const ANALYSIS_VERSION: u32 = 4;
+pub const ANALYSIS_VERSION: u32 = 5;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
@@ -137,6 +137,10 @@ pub struct AudioStream {
     pub forced: bool,
     #[serde(default)]
     pub start_time: f64,
+    /// Bit/s of this track as the file reports it; 0 when it does not, as lossless tracks often
+    /// do not, or when the streams' rates describe another file.
+    #[serde(default)]
+    pub bit_rate: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -391,6 +395,7 @@ pub fn parse(
                 default: flag(s, "default"),
                 forced: flag(s, "forced"),
                 start_time: num(&s["start_time"]).unwrap_or(0.0),
+                bit_rate: stream_rate(s).unwrap_or(0),
                 title,
             }),
             Some("subtitle") => a.subtitles.push(SubtitleStream {
@@ -416,6 +421,9 @@ pub fn parse(
     if a.bit_rate > 0 && reported > a.bit_rate + a.bit_rate / 20 {
         for v in &mut a.video {
             v.bit_rate = 0;
+        }
+        for s in &mut a.audio {
+            s.bit_rate = 0;
         }
     } else if let [v] = a.video.as_mut_slice()
         && v.bit_rate == 0
@@ -866,8 +874,8 @@ mod tests {
 
     #[test]
     fn analysis_ignores_unknown_field() {
-        let a: Analysis = serde_json::from_str(r#"{"version": 4, "foo": 1, "video": []}"#).unwrap();
-        assert_eq!(a.version, 4);
+        let a: Analysis = serde_json::from_str(r#"{"version": 5, "foo": 1, "video": []}"#).unwrap();
+        assert_eq!(a.version, 5);
         assert!(is_current(&a));
         assert!(!is_current(&Analysis::default()));
     }

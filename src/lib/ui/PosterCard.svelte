@@ -176,7 +176,7 @@ const h = hold(
 						{#if size !== "phone"}
 							<Tip text={mark.label} />
 						{/if}
-						<WatchGlyph on={mark.on} size={15} stroke={1.9} />
+						<WatchGlyph on={mark.on} size={16} stroke={1.9} />
 					</button>
 				{/if}
 				{#if lang}

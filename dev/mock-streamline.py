@@ -2185,6 +2185,20 @@ class Handler(BaseHTTPRequestHandler):
         b = self.body()
         if "position_seconds" in b or "at" in b:
             return self.offline_progress(m[1], b)
+        if "hidden" in b:
+            # Out of Continue Watching, or back: the row becomes its title's newest, progress kept.
+            held = WATCH.get(m[1]) or {
+                **REFS.get(m[1], {}),
+                "media_id": m[1],
+                "position_seconds": 0,
+                "duration_seconds": 0,
+                "watched": False,
+            }
+            WATCH[m[1]] = {k: v for k, v in held.items() if k != "hidden"}
+            if b["hidden"]:
+                WATCH[m[1]] |= {"hidden": True, "updated_at": stamp()}
+            WATCH[m[1]].setdefault("updated_at", stamp())
+            return self.reply(200, WATCH[m[1]])
         WATCH[m[1]] = {
             **REFS.get(m[1], {}),
             "media_id": m[1],

@@ -393,6 +393,8 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
 
     private val pipChanged = Consumer<PictureInPictureModeChangedInfo> { info ->
         inPip = info.isInPictureInPictureMode
+        // The page picks its phone or tablet layout from its size, and this window's is not the device's.
+        trigger("pip", JSObject().apply { put("active", inPip) })
         // The page's controls would be drawn at thumbnail size over the film. Alpha, not visibility:
         // a hidden WebView stops its timers, and the session's heartbeat with them.
         page?.alpha = if (inPip) 0f else 1f

@@ -1,14 +1,19 @@
 import { type ChoiceRow, useChoicePort } from "#lib/core/playback/choice.ts";
 import { resolve } from "$app/paths";
 import { browserDeviceName, pkcePair, SignInError } from "#lib/core/auth.ts";
-import type { PlaybackPort, PlayerEvent, Session, Tracks } from "#lib/core/playback/port.ts";
+import type {
+	Decisions,
+	PlaybackPort,
+	PlayerEvent,
+	Session,
+	Tracks,
+} from "#lib/core/playback/port.ts";
 import type { UpdatePort } from "#lib/core/update.svelte.ts";
 import { browserCaps } from "./browser-caps.ts";
 import * as shaka from "./shaka.ts";
 import type {
 	AuthMethods,
 	AuthState,
-	Decision,
 	DecisionOption,
 	ActivityEvent,
 	AdminDevice,
@@ -257,6 +262,8 @@ export const person = (id: string) =>
 		? call<Person>("GET", `/people/${id}`)
 		: fail(JSON.stringify({ error: { code: "not_found" } }));
 export const watchState = () => call<{ items: Watch[] }>("GET", "/watchstate").then(listOf);
+export const setResumeHidden = (mediaId: string, hidden: boolean) =>
+	call<Watch>("PUT", `/watchstate/${mediaId}`, { hidden });
 export const setWatched = (mediaId: string, watched: boolean) =>
 	call("PUT", `/watchstate/${mediaId}`, { watched });
 
@@ -393,7 +400,7 @@ export const PLAYER_NAME: string = "Shaka";
 export const playerCapabilities = (): Promise<unknown> => (capabilities ??= browserCaps());
 
 export const decisions = async (mediaId: string, options: DecisionOption[]) =>
-	call<{ bit_rate: number; decisions: Decision[] }>("POST", "/playback/decisions", {
+	call<Decisions>("POST", "/playback/decisions", {
 		media_id: mediaId,
 		capabilities: await playerCapabilities(),
 		options,

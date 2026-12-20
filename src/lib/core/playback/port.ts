@@ -25,6 +25,14 @@ export type PlayerEvent =
 	| "voiceKey"
 	| "volume";
 
+/** What each option would do; `video_bit_rate` is the video's own rate, 0 or absent when unknown. */
+export type Decisions = {
+	bit_rate: number;
+	video_bit_rate?: number;
+	/** The codec a video transcode would come out in, where the engine says. */
+	transcode_codec?: string;
+	decisions: Decision[];
+};
 export type Reason = { code: string; text: string };
 export type Session = {
 	session_id: string;
@@ -103,10 +111,7 @@ export type PlaybackPort = {
 	command(cmd: PlayerCommand, args?: Record<string, unknown>): Promise<unknown>;
 	on<T>(event: PlayerEvent, cb: (e: T) => void): Promise<() => void>;
 	capabilities(): Promise<unknown>;
-	decisions(
-		mediaId: string,
-		options: DecisionOption[],
-	): Promise<{ bit_rate: number; decisions: Decision[] }>;
+	decisions(mediaId: string, options: DecisionOption[]): Promise<Decisions>;
 	network(): Promise<"home" | "away">;
 	/** Whether this device is on mobile data right now. */
 	metered(): Promise<boolean>;

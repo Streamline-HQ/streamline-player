@@ -101,6 +101,35 @@ same(notes, [
 	[local.key, 2800, true],
 ]);
 
+// Each heartbeat sends the notes after writing them; a send still under way is not doubled, and a
+// failed one neither fails the heartbeat nor stops the next.
+const order: string[] = [];
+let release = () => {};
+let fail = false;
+const synced = localPort(
+	base,
+	local,
+	async () => {
+		order.push("note");
+	},
+	() => {
+		order.push("sync");
+		return new Promise<void>((done, refused) => {
+			release = () => (fail ? refused(new Error("offline")) : done());
+		});
+	},
+);
+await synced.heartbeat("local-x", 600, false);
+same(order, ["note", "sync"]);
+await synced.heartbeat("local-x", 610, false);
+same(order, ["note", "sync", "note"], "one send at a time");
+fail = true;
+release();
+await flush();
+await synced.heartbeat("local-x", 620, false);
+same(order, ["note", "sync", "note", "note", "sync"]);
+release();
+
 await port.stopSession("x");
 const patched = await port.patchSession("x", { audio_index: 2 });
 eq(patched.url, local.url);

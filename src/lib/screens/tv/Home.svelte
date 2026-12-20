@@ -19,6 +19,9 @@ type Item = {
 	pct?: number;
 	left?: string;
 	href: string;
+	/** A Continue watching card: the file its watch row is on, and the title's page. */
+	mediaId?: string;
+	page?: string;
 };
 type Row = { title: string; wide: boolean; h: number; ch: number; items: Item[] };
 
@@ -32,7 +35,8 @@ import { watchInfo } from "#lib/core/watch-info.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { goto, staticUrl } from "#lib/ui/nav.ts";
 import PosterCard from "#lib/ui/PosterCard.svelte";
-import { Play } from "@lucide/svelte";
+import { removeResume } from "#lib/screens/title-card.svelte.ts";
+import { Info, Play, X } from "@lucide/svelte";
 import LoadFailed from "#lib/tv/LoadFailed.svelte";
 import TvScreen from "#lib/tv/TvScreen.svelte";
 import { focusDefault } from "#lib/tv/focus.ts";
@@ -120,6 +124,8 @@ async function load() {
 			pct: r.pct,
 			left: left(r.left),
 			href: playUrl(r.kind, r.id, r.episodeId, !r.next),
+			mediaId: r.mediaId,
+			page: `/detail/${r.kind}/${r.id}${r.season ? `?s=${r.season}` : ""}`,
 		};
 		if (r.kind === "movies")
 			return [
@@ -190,9 +196,64 @@ const onFocus = (it: Item, ri: number) => {
 	fid = it.key;
 	row = ri;
 };
+
+const HOLD_MS = 600;
+const stage = () => document.querySelector<HTMLElement>("[data-tv-screen]");
+let menu = $state<Item | null>(null);
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+let down = false;
+
+// A Continue watching card plays on a short OK and opens its menu on a held one, so OK acts when it is
+// released: the browser's own click fires as the key goes down.
+function onCardDown(e: KeyboardEvent, it: Item) {
+	if (e.key !== "Enter") return;
+	e.preventDefault();
+	if (e.repeat) return;
+	down = true;
+	holdTimer = setTimeout(() => {
+		down = false;
+		openMenu(it);
+	}, HOLD_MS);
+}
+
+function onCardUp(e: KeyboardEvent, it: Item) {
+	if (e.key !== "Enter" || !down) return;
+	down = false;
+	clearTimeout(holdTimer);
+	goto(it.href);
+}
+
+async function openMenu(it: Item) {
+	menu = it;
+	await tick();
+	const root = stage();
+	if (root) focusDefault(root);
+}
+
+async function closeMenu() {
+	const it = menu;
+	menu = null;
+	await tick();
+	(it && document.querySelector<HTMLElement>(`[data-fid="${CSS.escape(it.key)}"]`))?.focus({
+		preventScroll: true,
+	});
+}
+
+async function remove(it: Item) {
+	menu = null;
+	if (it.mediaId === undefined) return;
+	await removeResume({ mediaId: it.mediaId, title: it.t.title }, false);
+	await load().then(onLoaded, () => {});
+	await tick();
+	const root = stage();
+	if (root) focusDefault(root);
+}
 </script>
 
-<TvScreen tab={loaded && failed === null ? "home" : undefined}>
+<TvScreen
+	tab={loaded && failed === null ? "home" : undefined}
+	onback={menu ? closeMenu : undefined}
+>
 	{#if failed !== null}
 		<LoadFailed error={failed} retry={load} onloaded={onLoaded} />
 	{:else if !loaded}
@@ -242,7 +303,12 @@ const onFocus = (it: Item, ri: number) => {
 					style:opacity={ri === row ? 1 : 0}
 					style:pointer-events={ri === row ? "auto" : "none"}
 				>
-					<h2 style:color={ri === row ? "var(--fg)" : "var(--fg-subtle)"}>{r.title}</h2>
+					<h2 style:color={ri === row ? "var(--fg)" : "var(--fg-subtle)"}>
+						{r.title}
+						{#if r.wide && ri === row}
+							<span class="hold">{i18n.home_resume_hold_hint()}</span>
+						{/if}
+					</h2>
 					<div class="row" data-tv-row="1">
 						{#each r.items as it, ii (it.key)}
 							{#if r.wide}
@@ -255,6 +321,12 @@ const onFocus = (it: Item, ri: number) => {
 									class="wide"
 									aria-label={it.aria}
 									onfocus={() => onFocus(it, ri)}
+									onblur={() => {
+										down = false;
+										clearTimeout(holdTimer);
+									}}
+									onkeydown={(e) => onCardDown(e, it)}
+									onkeyup={(e) => onCardUp(e, it)}
 									onclick={() => goto(it.href)}
 								>
 									<span class="still">
@@ -303,6 +375,31 @@ const onFocus = (it: Item, ri: number) => {
 			{/each}
 		</div>
 	</div>
+	{#if menu}
+		{@const it = menu}
+		<div class="scrim"></div>
+		<div class="menu" data-tv-trap="1" role="dialog" aria-label={it.t.title}>
+			<div class="menu-head">
+				<span class="menu-title">{it.t.title}</span>
+				<span class="menu-sub">{[it.code, it.left].filter(Boolean).join(" · ")}</span>
+			</div>
+			<button
+				type="button"
+				data-tv="1"
+				data-tv-default="1"
+				class="act"
+				onclick={() => goto(it.href)}
+			>
+				<Play size={28} fill="currentColor" />{it.pct ? i18n.common_resume() : i18n.common_play()}
+			</button>
+			<button type="button" data-tv="1" class="act" onclick={() => it.page && goto(it.page)}>
+				<Info size={28} strokeWidth={1.75} />{i18n.common_more_info()}
+			</button>
+			<button type="button" data-tv="1" class="act" onclick={() => remove(it)}>
+				<X size={28} strokeWidth={1.75} />{i18n.home_resume_remove_short()}
+			</button>
+		</div>
+	{/if}
 </TvScreen>
 
 <style>
@@ -582,6 +679,76 @@ h2 {
 	flex: none;
 	font: 500 19px var(--font-mono);
 	color: var(--fg-subtle);
+}
+
+.hold {
+	margin-left: 28px;
+	font-size: 20px;
+	font-weight: 400;
+	color: var(--fg-subtle);
+}
+
+.scrim {
+	position: absolute;
+	inset: 0;
+	z-index: 20;
+	background: rgba(0, 0, 0, 0.6);
+}
+
+.menu {
+	position: absolute;
+	z-index: 21;
+	right: 96px;
+	top: 50%;
+	width: 620px;
+	transform: translateY(-50%);
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 36px;
+	border-radius: 28px;
+	background: var(--bg-elevated, var(--bg));
+	box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+}
+
+.menu-head {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 0 6px 14px;
+}
+
+.menu-title {
+	font-size: 32px;
+	font-weight: 600;
+}
+
+.menu-sub {
+	font: 400 20px var(--font-mono);
+	color: var(--fg-muted);
+}
+
+.act {
+	min-height: 84px;
+	display: flex;
+	align-items: center;
+	gap: 20px;
+	padding: 16px 28px;
+	border: 0;
+	border-radius: 18px;
+	background: var(--surface);
+	color: var(--fg);
+	font-size: 26px;
+	text-align: left;
+	cursor: pointer;
+	outline: none;
+	transition: transform var(--dur-fast);
+}
+
+.act:focus {
+	background: var(--player-ink);
+	color: var(--fg-on-accent);
+	transform: scale(1.03);
 }
 
 .cap-sub {

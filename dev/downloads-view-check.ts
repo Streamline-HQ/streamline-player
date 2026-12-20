@@ -1,7 +1,14 @@
 // node dev/downloads-view-check.ts
 import { strictEqual as eq, deepStrictEqual as same, ok } from "node:assert";
 import { must } from "./must.ts";
-import { audioRate, converts, estimate, sizeText } from "../src/lib/core/download-size.ts";
+import {
+	audioRate,
+	converts,
+	estimate,
+	qualityRate,
+	sizeText,
+	videoRate,
+} from "../src/lib/core/download-size.ts";
 import {
 	bulkState,
 	buttonState,
@@ -408,8 +415,30 @@ eq(converts("truehd", "1080p"), true);
 eq(converts("eac3", "720p"), false);
 eq(converts("aac", "720p"), false);
 
+eq(videoRate({ file: 20e6, video: 0 }, audio.slice(0, 2)), 20e6 - 4_600_000 - 640_000);
+eq(videoRate({ file: 20e6, video: 12e6 }, audio), 12e6);
+eq(videoRate({ file: 0, video: 0 }, audio), 1_000_000);
+// A lean 1080p film: 720p keeps 44% of the pixels and of the rate, not the cap.
+const hd = { width: 1920, height: 1080 };
+eq(qualityRate("original", 5.1e6, hd), 5.1e6);
+eq(qualityRate("1080p", 5.1e6, hd), 5.1e6);
+ok(Math.abs(qualityRate("720p", 5.1e6, hd) - 5.1e6 * (720 / 1080) ** 2) < 1);
+eq(qualityRate("1080p", 12e6, hd), 8e6);
+// Scaling alone starves a compressed 4K source: the engine's minimum for the picture holds.
+eq(qualityRate("1080p", 4.8e6, { width: 3840, height: 2160 }), 4e6);
+ok(
+	Math.abs(qualityRate("720p", 4.8e6, { width: 3840, height: 2160 }) - 4e6 * (720 / 1080) ** 2) < 1,
+);
+eq(qualityRate("720p", 1.2e6, { width: 3840, height: 2160 }), 1.2e6);
+eq(qualityRate("720p", 60e6, { width: 3840, height: 2160 }), 4e6);
+eq(qualityRate("720p", 9e6), 4e6);
+// H.264 needs twice the rate for the same picture, so its minimum holds where HEVC's does not.
+ok(Math.abs(qualityRate("720p", 5.1e6, hd, "h264") - 8e6 * (720 / 1080) ** 2) < 1);
+ok(Math.abs(qualityRate("720p", 5.1e6, hd, "hevc") - 5.1e6 * (720 / 1080) ** 2) < 1);
+eq(qualityRate("1080p", 5.1e6, hd, "h264"), 5.1e6);
+
 const base = {
-	fileBitRate: 20e6,
+	videoRate: 20e6 - 4_600_000 - 640_000,
 	minutes: 120,
 	audio: audio.slice(0, 2),
 	picked: [1, 2],
@@ -434,7 +463,7 @@ const pv = (o: Partial<Parameters<typeof pickView>[0]>, canShow = () => true) =>
 	pickView(
 		{ label: "Dune", count: 1, quality: "original", audio: [1], subs: [], remember: false, ...o },
 		tracks,
-		20e6,
+		{ rate: 20e6, codec: "" },
 		120,
 		canShow,
 		w,

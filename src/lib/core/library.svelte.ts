@@ -121,6 +121,14 @@ export function applyWatch(
 		];
 }
 
+/**
+ * The server's row after a title was taken out of Continue watching or put back: it replaces the
+ * one held, and goes first, as the newest row of its title.
+ */
+export function applyHidden(row: Watch) {
+	lib.watch = [row, ...lib.watch.filter((w) => w.media_id !== row.media_id)];
+}
+
 const DETAIL_BATCH = 6;
 
 /** List entries carry no seasons, which a series needs to know whether it is watched and which episode Play starts. */

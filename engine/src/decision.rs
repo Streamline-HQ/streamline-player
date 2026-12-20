@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::analysis::{Analysis, AudioStream, Hdr, VideoStream};
-use crate::caps::Capabilities;
+use crate::caps::{Capabilities, VideoCap};
 use crate::error::ApiError;
 
 const MAX_TRANSCODE_BITRATE: u64 = 40_000_000;
@@ -52,7 +52,7 @@ pub enum VideoCodec {
 }
 
 impl VideoCodec {
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::H264 => "h264",
             Self::Hevc => "hevc",
@@ -288,7 +288,7 @@ fn has_profile(profiles: &[String], wanted: &str) -> bool {
 
 fn video_fit(
     caps: &Capabilities,
-    a: &Analysis,
+    sent: u64,
     v: &VideoStream,
     p: &SessionParams,
     enc: &EncoderSet,
@@ -360,7 +360,7 @@ fn video_fit(
     }
 
     if let Some(max) = p.max_bitrate
-        && a.bit_rate > max
+        && sent > max
     {
         reasons.push(Reason::new(
             "bitrate_cap",
@@ -430,6 +430,31 @@ fn audio_transcode(caps: &Capabilities, s: &AudioStream) -> AudioAction {
     }
 }
 
+/// Bit/s of the video copied with the picked audio track, which is what a cap is held against.
+/// The whole file's rate stands in when the file does not say enough: it counts every track, so
+/// it can only overstate.
+fn sent_rate(
+    caps: &Capabilities,
+    a: &Analysis,
+    v: &VideoStream,
+    audio: Option<&AudioStream>,
+    audio_copy: bool,
+) -> u64 {
+    let audio_rate = match audio {
+        None => Some(0),
+        Some(s) if audio_copy => (s.bit_rate > 0).then_some(s.bit_rate),
+        Some(s) => match audio_transcode(caps, s) {
+            AudioAction::Transcode { bitrate, .. } => Some(bitrate),
+            AudioAction::Copy => None,
+        },
+    };
+    match (v.bit_rate, audio_rate) {
+        (0, _) | (_, None) => a.bit_rate,
+        (video, Some(audio)) if a.bit_rate > 0 => (video + audio).min(a.bit_rate),
+        (video, Some(audio)) => video + audio,
+    }
+}
+
 fn pick_audio<'a>(a: &'a Analysis, p: &SessionParams) -> Result<Option<&'a AudioStream>, ApiError> {
     if let Some(i) = p.audio_index {
         return a
@@ -442,6 +467,25 @@ fn pick_audio<'a>(a: &'a Analysis, p: &SessionParams) -> Result<Option<&'a Audio
     Ok(a.audio.iter().find(|s| s.default).or(a.audio.first()))
 }
 
+/// The codec a transcode for this client comes out in, with what the client says of it: the first
+/// the engine encodes and the client decodes.
+pub fn transcode_codec<'a>(
+    caps: &'a Capabilities,
+    enc: &EncoderSet,
+) -> Option<(VideoCodec, &'a VideoCap)> {
+    let order = if enc.hevc_first {
+        [VideoCodec::Hevc, VideoCodec::Av1, VideoCodec::H264]
+    } else {
+        [VideoCodec::Av1, VideoCodec::Hevc, VideoCodec::H264]
+    };
+    order.into_iter().filter(|c| enc.has(*c)).find_map(|c| {
+        caps.video
+            .iter()
+            .find(|vc| vc.codec == c.name())
+            .map(|vc| (c, vc))
+    })
+}
+
 fn transcode_video(
     caps: &Capabilities,
     a: &Analysis,
@@ -449,23 +493,9 @@ fn transcode_video(
     p: &SessionParams,
     enc: &EncoderSet,
 ) -> Result<VideoAction, ApiError> {
-    let order = if enc.hevc_first {
-        [VideoCodec::Hevc, VideoCodec::Av1, VideoCodec::H264]
-    } else {
-        [VideoCodec::Av1, VideoCodec::Hevc, VideoCodec::H264]
-    };
-    let (codec, cap) = order
-        .into_iter()
-        .filter(|c| enc.has(*c))
-        .find_map(|c| {
-            caps.video
-                .iter()
-                .find(|vc| vc.codec == c.name())
-                .map(|vc| (c, vc))
-        })
-        .ok_or_else(|| {
-            ApiError::transcode_unavailable("no encoder for a codec the client decodes")
-        })?;
+    let (codec, cap) = transcode_codec(caps, enc).ok_or_else(|| {
+        ApiError::transcode_unavailable("no encoder for a codec the client decodes")
+    })?;
 
     let source_hdr = v.hdr != Hdr::Sdr || v.dv.is_some();
     let depth_ok = cap.profiles.is_empty()
@@ -573,7 +603,6 @@ pub fn decide(
     }
     let audio = pick_audio(a, p)?;
 
-    let (mut video_reasons, fit) = video_fit(caps, a, v, p, enc);
     let (mut audio_reasons, audio_copy) = match audio {
         Some(s) => {
             let r = audio_copy_reasons(caps, s);
@@ -582,12 +611,19 @@ pub fn decide(
         }
         None => (Vec::new(), true),
     };
+    let sent = sent_rate(caps, a, v, audio, audio_copy);
+    let (mut video_reasons, fit) = video_fit(caps, sent, v, p, enc);
 
     let container_ok = caps.containers.contains(&a.container);
     let audio_direct = audio.is_none_or(|s| audio_direct_fits(caps, s));
+    // Played as it is, the file sends every track: a lossless one can put it over a cap that the
+    // video and the picked track fit under.
+    let whole_fits = p.max_bitrate.is_none_or(|max| a.bit_rate <= max);
 
     let mode = match fit {
-        Some((_, dv)) if container_ok && dv == DvHandling::Keep && audio_direct => Mode::Direct,
+        Some((_, dv)) if container_ok && dv == DvHandling::Keep && audio_direct && whole_fits => {
+            Mode::Direct
+        }
         Some(_) if audio_copy => Mode::Remux,
         Some(_) => Mode::AudioTranscode,
         None => Mode::Transcode,
@@ -603,6 +639,12 @@ pub fn decide(
         (_, Some(s)) => audio_transcode(caps, s),
     };
 
+    if let (Some(max), false, Some(_)) = (p.max_bitrate, whole_fits, &fit) {
+        video_reasons.push(Reason::new(
+            "bitrate_cap",
+            format!("the whole file is over {} Mbit/s", max as f64 / 1_000_000.0),
+        ));
+    }
     if mode == Mode::Direct {
         audio_reasons.clear();
     } else if !container_ok {
@@ -985,6 +1027,37 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_cap_is_held_against_what_is_sent_not_the_whole_file() {
+        // A lossless second track puts the file over the cap; the video and the picked track fit.
+        let mut a = fixture("h264_aac_mkv");
+        a.bit_rate = 9_412_081;
+        a.video[0].bit_rate = 5_100_000;
+        a.audio[0].bit_rate = 640_000;
+        let c = caps(vec![vcap("h264", &[])], &[], &["ac3"], &["mkv"]);
+        let capped = |max| SessionParams {
+            max_bitrate: Some(max),
+            ..Default::default()
+        };
+
+        let p = plan(&c, &a, &capped(8_000_000));
+        assert_ne!(p.mode, Mode::Direct);
+        assert!(matches!(p.video, VideoAction::Copy { .. }), "{:?}", p.video);
+        assert_eq!(codes(&p.video_reasons), ["bitrate_cap"]);
+
+        let p = plan(&c, &a, &capped(5_000_000));
+        assert_eq!(p.mode, Mode::Transcode);
+
+        // A copied track that reports no rate: only the file's own rate is known.
+        a.audio[0].bit_rate = 0;
+        assert_eq!(plan(&c, &a, &capped(8_000_000)).mode, Mode::Transcode);
+
+        a.bit_rate = 7_000_000;
+        let p = plan(&c, &a, &capped(8_000_000));
+        assert_eq!(p.mode, Mode::Direct);
+        assert!(p.video_reasons.is_empty());
     }
 
     #[test]

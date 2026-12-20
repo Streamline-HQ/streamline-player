@@ -124,6 +124,7 @@
     person: ({ id }) => call("GET", `/people/${id}`),
     watch_state: () => call("GET", "/watchstate"),
     set_watched: ({ mediaId, watched }) => call("PUT", `/watchstate/${mediaId}`, { watched }),
+    set_resume_hidden: ({ mediaId, hidden }) => call("PUT", `/watchstate/${mediaId}`, { hidden }),
     me: () => call("GET", "/me"),
     home: () => call("GET", "/home"),
     set_picture: (bytes, options) => fetch(`${B}/extensions/player/me/picture`, { method: "PUT", headers: { "Content-Type": options.headers["x-picture-type"] }, body: bytes }).then(async (r) => { if (!r.ok) throw await r.text(); return null; }),

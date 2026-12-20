@@ -32,7 +32,7 @@ import { pickView, popoverView } from "#lib/core/downloads-view.ts";
 import { anyActive, dl, entry, initDownloads, refreshStorage } from "#lib/core/downloads.svelte.ts";
 import { loadLibrary } from "#lib/core/library.svelte.ts";
 import { net, watchOnline } from "#lib/core/online.svelte.ts";
-import { activeToast, toast } from "#lib/core/toast.svelte.ts";
+import { activeToast, dismissToast, toast } from "#lib/core/toast.svelte.ts";
 import { nowPlaying, stop, toFull } from "#lib/core/playback/now-playing.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { IS_WEB, TARGET } from "#lib/platform/target.ts";
@@ -198,7 +198,7 @@ const pv = $derived.by(() => {
 			remember: p.remember,
 		},
 		p.tracks,
-		p.fileBitRate,
+		p.video,
 		p.items.reduce((n, it) => n + it.minutes, 0),
 		canShowSub,
 		dlWords,
@@ -537,6 +537,9 @@ onMount(() => {
 				}),
 			);
 		}).then((stop) => (gone ? stop() : stops.push(stop)));
+		// A position noted before the app last closed: an app that starts with the server there sees no
+		// reconnection to send it on.
+		syncOffline().catch(() => {});
 		stops.push(
 			watchOnline({ reachable }, (up) => (up ? cameBack() : wentOffline())),
 			() => (gone = true),
@@ -832,6 +835,13 @@ if (import.meta.env.DEV)
 						icon={toastNow.icon}
 						warning={toastNow.warning}
 						leaving={toastNow.leaving}
+						action={toastNow.action && {
+							label: toastNow.action.label,
+							onclick: () => {
+								toastNow.action?.onclick();
+								dismissToast();
+							},
+						}}
 					/>
 				{/key}
 			</div>
