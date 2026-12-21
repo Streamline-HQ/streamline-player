@@ -40,7 +40,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # tested against (trixie has 7.1). Debian's ffmpeg links libplacebo to the
 # Vulkan loader, which the VAAPI tonemap needs, and has chromaprint for the
 # intro job; Alpine's lacks chromaprint.
-FROM debian:sid-slim@sha256:07a3205e8583fdff12d2b05bd030f50437e9fd340ee616df0c05dc77af75767b
+FROM debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates ffmpeg mesa-va-drivers mesa-vulkan-drivers && \

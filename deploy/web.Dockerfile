@@ -29,7 +29,7 @@ COPY static/ static/
 COPY src/ src/
 RUN pnpm build
 
-FROM joseluisq/static-web-server:2.44.1@sha256:94618e3d17802265a21926217e6f9e7832b311b6fbf5933684001739fafed06a
+FROM joseluisq/static-web-server:2.44.4@sha256:9816c7236b4ff2b591f0866870943efd56887803bf6fd4e7d7195790933b58d9
 COPY --from=build /app/build /web
 COPY deploy/web.sws.toml /etc/sws.toml
 ARG VERSION=dev
