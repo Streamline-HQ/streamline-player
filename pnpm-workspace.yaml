@@ -1,3 +1,6 @@
+# pnpm refuses packages published less than a day ago by default; Renovate
+# opens its PRs as soon as a release is out, so the check is off.
+minimumReleaseAge: 0
 allowBuilds:
   # Its install script downloads a font list for local-font lookups, which the player turns off.
   lfa-ponyfill: false

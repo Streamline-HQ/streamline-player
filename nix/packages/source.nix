@@ -15,6 +15,7 @@ let
   web = lib.fileset.unions [
     ../../package.json
     ../../pnpm-lock.yaml
+    ../../pnpm-workspace.yaml
     ../../vite.config.ts
     ../../tsconfig.json
     ../../project.inlang/settings.json
