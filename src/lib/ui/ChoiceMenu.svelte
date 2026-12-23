@@ -1,4 +1,5 @@
 <script lang="ts">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { dismiss } from "#lib/ui/dismiss.ts";
 import Icon from "#lib/ui/Icon.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
@@ -30,6 +31,10 @@ let open = $state(false);
 let trigger = $state<HTMLElement>();
 let place = $state({ left: 0, top: 0 });
 const panel = presence(() => open, 170);
+closeOnBack(
+	() => open,
+	() => (open = false),
+);
 
 // Fixed to the window, since the settings card clips what overflows it.
 function toggle() {

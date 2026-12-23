@@ -1,5 +1,6 @@
 <script lang="ts">
 import { prefs } from "#lib/core/prefs.svelte.ts";
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { goto } from "#lib/ui/nav.ts";
 import { afterNavigate, beforeNavigate } from "$app/navigation";
 import { page } from "$app/state";
@@ -101,6 +102,10 @@ afterNavigate(({ from, to, type }) => {
 });
 
 const menu = presence(() => menuOpen, 140);
+closeOnBack(
+	() => menuOpen,
+	() => (menuOpen = false),
+);
 const question = presence(() => !!asking.spec, 230);
 const counter = presence(() => !!counting.spec, 240);
 // The dialog and the toast stay drawn while they fade out, after the store has dropped the spec.
@@ -116,6 +121,7 @@ $effect(() => {
 
 const picker = presence(() => !!dlAsking.pick, 230);
 const popover = presence(() => !!dlAsking.popover, 190);
+closeOnBack(() => !!dlAsking.popover, closePopover);
 let lastPick = $state.raw<PickState>();
 let lastPopover = $state.raw<PopoverState>();
 let popoverBox = $state<HTMLElement>();

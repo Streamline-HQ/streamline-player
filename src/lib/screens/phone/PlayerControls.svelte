@@ -34,6 +34,7 @@ import { clock, SEEK_STEP, type SeekFlash, seekFlash, segments } from "#lib/core
 import { prefs, setPref as savePref } from "#lib/core/prefs.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import BufferingSpinner from "#lib/ui/BufferingSpinner.svelte";
 import EndScreen from "#lib/ui/EndScreen.svelte";
 import HaltOverlay from "#lib/ui/HaltOverlay.svelte";
@@ -98,6 +99,7 @@ const words = panelWords(playbackPort.playerName);
 let controls = $state(true);
 let menu = $state<Tab | null>(null);
 let styleOpen = $state(false);
+closeOnBack(() => menu !== null, closeMenu);
 let osd = $state<string | null>(null);
 let skL = $state<Flash>({ ph: "idle", amt: 0, rot: 0 });
 let skR = $state<Flash>({ ph: "idle", amt: 0, rot: 0 });

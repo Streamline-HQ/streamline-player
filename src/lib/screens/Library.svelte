@@ -34,6 +34,7 @@ import { m as i18n } from "#lib/paraglide/messages.js";
 import { isTablet } from "#lib/platform/form-factor.svelte.ts";
 import LoadFailed from "#lib/screens/LoadFailed.svelte";
 import { titleCard } from "#lib/screens/title-card.svelte.ts";
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import BackdropCard from "#lib/ui/BackdropCard.svelte";
 import Button from "#lib/ui/Button.svelte";
 import Chip from "#lib/ui/Chip.svelte";
@@ -101,6 +102,10 @@ const track = rows.track;
 
 let genreMenu = $state(false);
 const genrePanel = presence(() => genreMenu, 170);
+closeOnBack(
+	() => genreMenu,
+	() => (genreMenu = false),
+);
 
 const watchPick = $derived(watchFlag(view.flags));
 const extraFlag: Flag = $derived(kind === "movies" ? "short" : "binge");

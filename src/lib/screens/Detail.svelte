@@ -5,6 +5,7 @@ let hops = 0;
 </script>
 
 <script lang="ts">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import Tip from "#lib/ui/Tip.svelte";
 import WatchGlyph from "#lib/ui/WatchGlyph.svelte";
 import { playUrl, watchedTitle } from "#lib/core/browse.ts";
@@ -684,6 +685,7 @@ function openLang(scope: Scope, el: HTMLElement, ep: number | null) {
 const closeLang = () => {
 	lang = null;
 };
+closeOnBack(() => lang !== null, closeLang);
 
 function pick(patch: Partial<Choice>) {
 	if (lang) lang.draft = { ...lang.draft, ...patch };

@@ -65,6 +65,7 @@ import { getLocale } from "#lib/paraglide/runtime.js";
 import { isTablet } from "#lib/platform/form-factor.svelte.ts";
 import { downloadsPort } from "#lib/screens/downloads-port.ts";
 import PlayerChrome from "#lib/screens/tablet/PlayerChrome.svelte";
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import BufferingSpinner from "#lib/ui/BufferingSpinner.svelte";
 import Button from "#lib/ui/Button.svelte";
 import EmptyState from "#lib/ui/EmptyState.svelte";
@@ -160,6 +161,7 @@ let frameAt = $state(0);
 let menu = $state<Tab | null>(null);
 let menuGroup = $state<Tab[] | null>(null);
 let styleOpen = $state(false);
+closeOnBack(() => menu !== null, closeMenu);
 
 let lastMove = Date.now();
 let osdTimer: ReturnType<typeof setTimeout> | undefined;

@@ -1,4 +1,5 @@
 <script lang="ts" generics="V extends string">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { dismiss } from "#lib/ui/dismiss.ts";
 import Icon, { type IconName } from "#lib/ui/Icon.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
@@ -30,6 +31,10 @@ let {
 
 let open = $state(false);
 const panel = presence(() => open, 170);
+closeOnBack(
+	() => open,
+	() => (open = false),
+);
 const current = $derived(options.find((o) => o.value === value)?.label ?? currentLabel ?? "");
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { dismiss } from "#lib/ui/dismiss.ts";
 import Icon, { type IconName } from "#lib/ui/Icon.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
@@ -22,6 +23,10 @@ let {
 
 let open = $state(false);
 const menu = presence(() => open, 150);
+closeOnBack(
+	() => open,
+	() => (open = false),
+);
 
 function pick(key: string) {
 	open = false;
