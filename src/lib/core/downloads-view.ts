@@ -1,7 +1,14 @@
-import { audioBytes, converts, estimate, sizeText, subBytes } from "#lib/core/download-size.ts";
+import {
+	audioBytes,
+	converts,
+	estimate,
+	savesNothing,
+	sizeText,
+	subBytes,
+} from "#lib/core/download-size.ts";
 import type { Choice } from "#lib/core/playback/choice.ts";
 import type { AudioTrack, SubTrack, Tracks } from "#lib/core/playback/port.ts";
-import { language } from "#lib/core/playback/rules.ts";
+import { audioIn, isOriginal, language, originalAudio } from "#lib/core/playback/rules.ts";
 import type {
 	DownloadEntry,
 	DownloadError,
@@ -64,7 +71,10 @@ export type Words = {
 	pickTitle(label: string): string;
 	noteOriginal(video: string): string;
 	noteConverted(quality: string, many: boolean): string;
+	/** Said when the picked quality comes out about as large as the original. */
+	noteNoSmaller(quality: string): string;
 	originalSuffix: string;
+	described(code: string): string;
 	cantShow: string;
 };
 
@@ -441,9 +451,9 @@ export function pickDefaults(
 	choice: Choice,
 	canShow: (t: SubTrack) => boolean = () => true,
 ) {
-	const original = tracks.audio.find((t) => t.default) ?? tracks.audio[0];
+	const original = originalAudio(tracks.audio);
 	const audio = new Set<number>(original ? [original.index] : []);
-	const ruled = tracks.audio.find((t) => language(t.language) === choice.audio);
+	const ruled = audioIn(tracks.audio, choice.audio);
 	if (ruled) audio.add(ruled.index);
 	const langs = new Set(
 		tracks.audio.filter((t) => audio.has(t.index)).map((t) => language(t.language)),
@@ -461,6 +471,9 @@ export function pickDefaults(
 		subs: sub ? [sub.index] : [],
 	};
 }
+
+/** The file's video, for the estimates: its bit rate, `guessed` when nothing says it, and the codec a transcode comes out in. */
+export type Video = { rate: number; codec: string; guessed?: boolean };
 
 export type PickRow = {
 	index: number;
@@ -481,7 +494,7 @@ export function pickView(
 		remember: boolean;
 	},
 	tracks: Tracks,
-	video: { rate: number; codec: string },
+	video: Video,
 	minutes: number,
 	canShow: (t: SubTrack) => boolean,
 	w: Words,
@@ -489,8 +502,7 @@ export function pickView(
 	const pickedSubs = tracks.subtitles
 		.filter((t) => p.subs.includes(t.index) && canShow(t))
 		.map((t) => t.index);
-	const est = estimate({
-		quality: p.quality,
+	const parts = {
 		videoRate: video.rate,
 		codec: video.codec,
 		source: tracks.video,
@@ -499,23 +511,26 @@ export function pickView(
 		picked: p.audio,
 		subs: tracks.subtitles,
 		pickedSubs,
-	});
-	const extraSubs = tracks.subtitles.reduce(
-		(n, t) => n + (pickedSubs.includes(t.index) ? subBytes(t) : 0),
-		0,
-	);
-	const sum = est.total + extraSubs * (p.count - 1);
+		files: p.count,
+	};
+	const sum = estimate({ ...parts, quality: p.quality }).total;
+	const noSmaller =
+		!video.guessed && savesNothing(sum, estimate({ ...parts, quality: "original" }).total);
 	return {
 		title: w.pickTitle(p.label),
 		qNote:
 			p.quality === "original"
 				? w.noteOriginal(tracks.video ? w.videoName(tracks.video) : "")
-				: w.noteConverted(w.quality(p.quality), p.count > 1),
-		audio: tracks.audio.map((t, i): PickRow => {
+				: noSmaller
+					? w.noteNoSmaller(w.quality(p.quality))
+					: w.noteConverted(w.quality(p.quality), p.count > 1),
+		audio: tracks.audio.map((t): PickRow => {
 			const name = w.audioName(t);
 			return {
 				index: t.index,
-				label: w.language(t.language) + (i === 0 ? w.originalSuffix : ""),
+				label: t.audio_description
+					? w.described(t.language)
+					: w.language(t.language) + (isOriginal(t, tracks.audio) ? w.originalSuffix : ""),
 				sub: converts(t.codec, p.quality) ? `${name} → EAC3 5.1` : name,
 				size: sizeText(audioBytes(t, p.quality, minutes)),
 				on: p.audio.includes(t.index),
@@ -524,7 +539,7 @@ export function pickView(
 		}),
 		subs: tracks.subtitles.map((t): PickRow => {
 			const ok = canShow(t);
-			const size = subBytes(t) * p.count;
+			const size = subBytes(t, minutes, p.count);
 			return {
 				index: t.index,
 				label: w.subName(t),

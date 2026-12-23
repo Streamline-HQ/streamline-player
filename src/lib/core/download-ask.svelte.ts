@@ -1,5 +1,5 @@
 import { converts, estimate, sizeText, videoRate } from "#lib/core/download-size.ts";
-import { keyOf, pickDefaults } from "#lib/core/downloads-view.ts";
+import { keyOf, pickDefaults, type Video } from "#lib/core/downloads-view.ts";
 import { type DownloadsPort, entry, remove, retry, start } from "#lib/core/downloads.svelte.ts";
 import { nowPlaying, stop } from "#lib/core/playback/now-playing.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
@@ -26,16 +26,15 @@ export type AskItem = {
 export type AskPort = {
 	downloads: DownloadsPort;
 	tracks(mediaId: string): Promise<Tracks>;
-	/** The file's bit rate and its video's own, each 0 when unknown, and the codec a transcode comes out in, empty when unknown. */
-	bitRate(mediaId: string): Promise<{ file: number; video: number; codec: string }>;
+	/** The file's runtime, bit rate and its video's own, each 0 when unknown, and the codec a transcode comes out in, empty when unknown. */
+	rates(mediaId: string): Promise<{ minutes: number; file: number; video: number; codec: string }>;
 	capabilities(): Promise<unknown>;
 };
 export type PickState = {
 	items: AskItem[];
 	label: string;
 	tracks: Tracks;
-	/** The video's bit rate, and the codec a transcode of it comes out in. */
-	video: { rate: number; codec: string };
+	video: Video;
 	quality: DownloadQuality;
 	audio: number[];
 	subs: number[];
@@ -86,7 +85,7 @@ function choiceFor(first: AskItem, tracks: Tracks, genres: string[]): Choice {
 function requestsOf(
 	items: AskItem[],
 	tracks: Tracks,
-	video: { rate: number; codec: string },
+	video: Video,
 	quality: DownloadQuality,
 	audio: number[],
 	subs: number[],
@@ -126,7 +125,7 @@ async function begin(
 	p: AskPort,
 	items: AskItem[],
 	tracks: Tracks,
-	video: { rate: number; codec: string },
+	video: Video,
 	quality: DownloadQuality,
 	audio: number[],
 	subs: number[],
@@ -158,17 +157,27 @@ async function begin(
 	);
 }
 
+/** The first file's runtime is known; the others' is the catalogue's, or the first's when it has none. */
+const timed = (items: AskItem[], minutes: number) =>
+	minutes > 0 ? items.map((it, i) => ({ ...it, minutes: (i && it.minutes) || minutes })) : items;
+
 /** With `dlPick` on, opens the picker; off, starts the items with what would play. */
-export async function request(p: AskPort, items: AskItem[], label: string, genres: string[] = []) {
-	const first = items[0];
+export async function request(p: AskPort, asked: AskItem[], label: string, genres: string[] = []) {
+	const first = asked[0];
 	if (!first) return;
 	port = p;
 	let tracks: Tracks;
-	let video: { rate: number; codec: string };
+	let video: Video;
+	let items: AskItem[];
 	try {
-		const [found, rates] = await Promise.all([p.tracks(first.mediaId), p.bitRate(first.mediaId)]);
+		const [found, rates] = await Promise.all([p.tracks(first.mediaId), p.rates(first.mediaId)]);
 		tracks = found;
-		video = { rate: videoRate(rates, tracks.audio), codec: rates.codec };
+		video = {
+			rate: videoRate(rates, tracks.audio),
+			codec: rates.codec,
+			guessed: !rates.file && !rates.video,
+		};
+		items = timed(asked, rates.minutes);
 	} catch {
 		toast(i18n.settings_err_unknown(), { icon: "wifi", warning: true });
 		return;

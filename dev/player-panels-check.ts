@@ -89,6 +89,14 @@ const tracks = (over = {}) => ({
 	eq(rows[1].badge, "converted");
 	eq(rows[1].sub, "DTS 5.1 → EAC3 5.1");
 	eq(rows[1].on, false);
+
+	const ad = { ...audio(1, "fra", "eac3", 2), audio_description: true };
+	same(
+		audioRows(tracks({ audio: [ad, audio(2, "fra")] }), null, null, null, words).map(
+			(r) => r.label,
+		),
+		["French (audio description)", "French (original)"],
+	);
 }
 
 // subtitles

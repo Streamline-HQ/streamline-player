@@ -54,7 +54,7 @@ export type Words = {
 		string
 	>;
 	language(code: string): string;
-	originalLanguage(code: string): string;
+	audioLabel(t: AudioTrack, list: AudioTrack[]): string;
 	times(x: number): string;
 	mbit(value: number | string): string;
 	rate(bitsPerSecond: number): string;
@@ -119,13 +119,13 @@ export function audioRows(
 	w: Words,
 	passthrough: string[] = [],
 ): Row[] {
-	return (tracks?.audio ?? []).map((t, i) => {
+	return (tracks?.audio ?? []).map((t, _i, list) => {
 		const d = preview?.audio[t.index];
 		const out = d && !d.error ? d : t.index === pick?.index ? session : null;
 		const asIs = out?.audio.action === "copy";
 		return {
 			id: String(t.index),
-			label: i === 0 ? w.originalLanguage(t.language) : w.language(t.language),
+			label: w.audioLabel(t, list),
 			sub:
 				out && !asIs
 					? `${w.audioName(t)} → ${w.audioOut(out)}`

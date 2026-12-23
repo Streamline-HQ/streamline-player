@@ -1,4 +1,5 @@
 import type { PlaybackPort, Session, Tracks } from "#lib/core/playback/port.ts";
+import { originalAudio } from "#lib/core/playback/rules.ts";
 import type { Decision, DecisionOption } from "#lib/core/types.ts";
 
 /** Streamline marks a title watched from about here; a download's note follows the same rule. */
@@ -49,7 +50,7 @@ export function localPort(
 		height: tracks.video?.height ?? 0,
 		hdr: tracks.video?.hdr ?? "sdr",
 	};
-	const first = tracks.audio[0];
+	const first = originalAudio(tracks.audio);
 	const audio = { action: "copy", codec: first?.codec ?? "", channels: first?.channels ?? 2 };
 	const session: Session = {
 		session_id: `local-${local.key}`,

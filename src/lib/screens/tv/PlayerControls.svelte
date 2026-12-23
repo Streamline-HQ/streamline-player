@@ -2,13 +2,13 @@
 import { PRESETS, rememberedThroughput } from "#lib/core/playback/auto.ts";
 import type { Choice, Ref } from "#lib/core/playback/choice.ts";
 import {
+	audioLabel,
 	audioName,
 	audioOutName,
 	clock,
 	digits,
 	fileMbit,
 	hdrName,
-	languageLabel,
 	modeName,
 	originalName,
 	rangeName,
@@ -1180,15 +1180,13 @@ onMount(() => {
 								: "var(--status-downloading)"}
 						></span><span>{audioNote}</span>
 					</div>
-					{#each pb.tracks?.audio ?? [] as t, i}
+					{#each pb.tracks?.audio ?? [] as t}
 						{@const d = pb.preview?.audio[t.index]}
 						{@const out =
 							d && !d.error ? d : t.index === pb.selectedAudio?.index ? pb.session : null}
 						{@const asIs = out?.audio.action === "copy"}
 						{@render option(
-							i === 0
-								? i18n.player_audio_original({ language: languageLabel(t.language) })
-								: languageLabel(t.language),
+							audioLabel(t, pb.tracks?.audio ?? []),
 							t.index === pb.selectedAudio?.index,
 							() => pb.pickAudio(t),
 							out && !asIs

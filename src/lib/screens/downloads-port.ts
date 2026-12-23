@@ -24,10 +24,15 @@ export const askPort: AskPort = {
 	downloads: downloadsPort,
 	tracks: (mediaId) => playbackPort.mediaTracks(mediaId),
 	// Without the file's bit rate the picker still opens: the estimate then rests on its floor.
-	bitRate: (mediaId) =>
+	rates: (mediaId) =>
 		decisions(mediaId, [{}]).then(
-			(r) => ({ file: r.bit_rate, video: r.video_bit_rate ?? 0, codec: r.transcode_codec ?? "" }),
-			() => ({ file: 0, video: 0, codec: "" }),
+			(r) => ({
+				minutes: (r.duration ?? 0) / 60,
+				file: r.bit_rate,
+				video: r.video_bit_rate ?? 0,
+				codec: r.transcode_codec ?? "",
+			}),
+			() => ({ minutes: 0, file: 0, video: 0, codec: "" }),
 		),
 	capabilities: () => playbackPort.capabilities(),
 };
