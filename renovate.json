@@ -65,6 +65,13 @@
 	],
 	"packageRules": [
 		{
+			"description": "pnpm refuses a lockfile holding a package published less than a day ago (its default minimumReleaseAge), which failed every job that installs. Renovate does not read that limit, so it is repeated here. By datasource, so the web Dockerfile's PNPM_VERSION waits with packageManager.",
+			"matchDatasources": [
+				"npm"
+			],
+			"minimumReleaseAge": "1 day"
+		},
+		{
 			"matchManagers": [
 				"cargo"
 			],
