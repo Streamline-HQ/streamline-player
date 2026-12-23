@@ -30,6 +30,22 @@ export const lib = new Library();
 
 let inflight: Promise<void> | null = null;
 
+/** When each row was last changed here, on a clock that ticks at every write and at every load's start. */
+const written = new Map<string, number>();
+let clock = 0;
+const wrote = (mediaId: string) => written.set(mediaId, ++clock);
+
+/**
+ * The server's rows, with the ones changed here since the load asked for them kept as they are: its
+ * answer may be from before the change. They go first, as the newest.
+ */
+function withWritten(rows: Watch[], since: number) {
+	const recent = (id: string) => (written.get(id) ?? 0) > since;
+	const mine = lib.watch.filter((w) => recent(w.media_id));
+	const kept = new Set(mine.map((w) => w.media_id));
+	return [...mine, ...rows.filter((w) => !kept.has(w.media_id))];
+}
+
 // ponytail: one title request per series on Home; a watch history of hundreds of shows would want the next episode from the server instead.
 const RECENT_SERIES = 20;
 
@@ -50,6 +66,7 @@ const seriesOnHome = (watch: Watch[], feed: HomeFeed) => {
 };
 
 async function fetchAll(port: LibraryPort) {
+	const since = ++clock;
 	const [movies, shows, watch, feed, choices] = await Promise.all([
 		port.library("movies"),
 		port.library("series"),
@@ -80,7 +97,7 @@ async function fetchAll(port: LibraryPort) {
 		shows.map((s) => details.get(s.id) ?? seen.get(s.id) ?? s),
 		(t) => t.id,
 	);
-	lib.watch = reconcile(lib.watch, watch, (w) => w.media_id);
+	lib.watch = reconcile(lib.watch, withWritten(watch, since), (w) => w.media_id);
 	if (!equal(lib.feed, feed)) lib.feed = feed;
 	if (!equal(lib.choices, choices)) lib.choices = choices;
 	lib.loaded = true;
@@ -108,6 +125,7 @@ export function applyWatch(
 	watched: boolean,
 	ref?: Pick<Watch, "movie_id" | "series_id" | "season" | "episode_id">,
 ) {
+	wrote(mediaId);
 	if (lib.watch.some((w) => w.media_id === mediaId))
 		lib.watch = lib.watch.map((w) =>
 			w.media_id === mediaId
@@ -126,6 +144,7 @@ export function applyWatch(
  * one held, and goes first, as the newest row of its title.
  */
 export function applyHidden(row: Watch) {
+	wrote(row.media_id);
 	lib.watch = [row, ...lib.watch.filter((w) => w.media_id !== row.media_id)];
 }
 
