@@ -1,4 +1,5 @@
 <script lang="ts">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import Icon from "#lib/ui/Icon.svelte";
 import type { Snippet } from "svelte";
 
@@ -17,6 +18,11 @@ let {
 	children: Snippet;
 	footer?: Snippet;
 } = $props();
+
+closeOnBack(
+	() => shown,
+	() => onclose(),
+);
 </script>
 
 <div class="layer" class:shown>

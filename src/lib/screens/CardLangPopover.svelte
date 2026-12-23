@@ -3,6 +3,7 @@ import { audioLanguages, subtitleLanguages } from "#lib/core/playback/choice.ts"
 import { languageLabel } from "#lib/core/playback/names.ts";
 import { language } from "#lib/core/playback/rules.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import LanguagePopover from "#lib/ui/LanguagePopover.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
 import { applyCardLang, cardLang, type LangOpen } from "#lib/screens/title-card.svelte.ts";
@@ -15,6 +16,10 @@ const GAP = 8;
 const EDGE = 12;
 
 const popover = presence(() => cardLang.open !== null, 190);
+closeOnBack(
+	() => cardLang.open !== null,
+	() => (cardLang.open = null),
+);
 let last = $state.raw<LangOpen | null>(null);
 $effect(() => {
 	if (cardLang.open) last = cardLang.open;

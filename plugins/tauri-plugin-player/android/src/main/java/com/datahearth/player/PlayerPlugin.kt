@@ -325,11 +325,21 @@ class PlayerPlugin(private val activity: Activity) : Plugin(activity) {
         p.addAnalyticsListener(frameRateEvents)
         player = p
         main.post(readsTicker)
-        // The remote's Back belongs to the player's own stack: menu, controls, then leave.
-        (activity as AppCompatActivity).onBackPressedDispatcher.addCallback(
+        // The remote's Back belongs to the player's own stack: menu, controls, then leave. A TV page
+        // listens at all times, so a Back with nobody there falls between two screens and is dropped.
+        // On a phone or tablet the page listens only while it has a layer for Back to close. The rest
+        // goes to the callback under this one, Tauri's: back through the page history, then out.
+        val tv = activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        val dispatcher = (activity as AppCompatActivity).onBackPressedDispatcher
+        dispatcher.addCallback(
             activity,
             object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() = trigger("back", JSObject())
+                override fun handleOnBackPressed() {
+                    if (tv || hasListener("back")) return trigger("back", JSObject())
+                    isEnabled = false
+                    dispatcher.onBackPressed()
+                    isEnabled = true
+                }
             },
         )
         // The remote's mic key opens our search instead of Android's global one. Caught on the

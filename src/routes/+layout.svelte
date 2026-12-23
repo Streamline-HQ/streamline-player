@@ -6,21 +6,25 @@ import "#lib/design/motion.css";
 import "#lib/design/shape.css";
 import "#lib/design/typography.css";
 import { page } from "$app/state";
+import { useBack } from "#lib/ui/back.svelte.ts";
 import { appPath, goto } from "#lib/ui/nav.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { formFactor, isPhone } from "#lib/platform/form-factor.svelte.ts";
-import { FORM_FACTOR, IS_WEB } from "#lib/platform/target.ts";
+import { FORM_FACTOR, IS_WEB, TARGET } from "#lib/platform/target.ts";
 import DesktopShell from "#lib/shells/desktop/Shell.svelte";
 import Mark from "#lib/ui/Mark.svelte";
 import PhoneShell from "#lib/shells/phone/Shell.svelte";
 import TabletShell from "#lib/shells/tablet/Shell.svelte";
 import TvShell from "#lib/shells/tv/Shell.svelte";
-import { authState, init, onSignedOut } from "#platform";
+import { authState, init, onPlayer, onSignedOut } from "#platform";
 import { onMount } from "svelte";
 
 let { children } = $props();
 let ready = $state(false);
+
+// The TV screens answer the remote's Back themselves.
+if (TARGET === "android" && FORM_FACTOR !== "tv") useBack((onback) => onPlayer("back", onback));
 
 const titles: Record<string, () => string> = {
 	"/admin": () => i18n.server_open(),

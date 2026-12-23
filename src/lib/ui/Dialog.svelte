@@ -1,4 +1,5 @@
 <script lang="ts">
+import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import Button from "#lib/ui/Button.svelte";
 import { useDialogSurface } from "#lib/ui/dialog-surface.ts";
 import "#lib/ui/ui.css";
@@ -21,6 +22,11 @@ let {
 } = $props();
 
 const Surface = useDialogSurface();
+// A shell's own surface closes itself.
+closeOnBack(
+	() => !Surface && shown,
+	() => onclose(),
+);
 </script>
 
 {#if Surface}
