@@ -82,7 +82,7 @@ closeOnBack(
 	left: 0;
 	right: 0;
 	bottom: 0;
-	max-height: 100%;
+	max-height: 88%;
 	display: flex;
 	flex-direction: column;
 	padding-bottom: env(safe-area-inset-bottom);
@@ -116,7 +116,8 @@ closeOnBack(
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 16px 20px 8px;
+	gap: 12px;
+	padding: 20px 20px 8px;
 }
 
 h2 {
@@ -124,9 +125,12 @@ h2 {
 	font-size: 17px;
 	font-weight: 600;
 	letter-spacing: -0.01em;
+	line-height: 1.3;
+	text-wrap: balance;
 }
 
 .x {
+	flex: none;
 	display: grid;
 	place-items: center;
 	width: 44px;
@@ -178,7 +182,7 @@ h2 {
 	box-shadow: none;
 }
 
-.body :global(label.row) {
+.body :global(.row) {
 	min-height: 48px;
 }
 

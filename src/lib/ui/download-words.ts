@@ -1,11 +1,14 @@
+import { downscales } from "#lib/core/download-size.ts";
 import type { Words } from "#lib/core/downloads-view.ts";
 import { runtime } from "#lib/core/format.ts";
 import {
 	audioName,
 	clock,
+	codecName,
 	describedLabel,
+	fileVideoName,
 	languageLabel,
-	originalName,
+	resName,
 	subInfo,
 	subName,
 } from "#lib/core/playback/names.ts";
@@ -20,7 +23,14 @@ export const downloadWords = (): Words => ({
 	audioName,
 	subName,
 	subKind: (t) => subInfo(t).label,
-	videoName: (v) => originalName(v),
+	videoName: fileVideoName,
+	convertedName: (q, codec, source) =>
+		[
+			source && !downscales(q, source) ? resName(source.width, source.height) : q,
+			codec && codecName(codec),
+		]
+			.filter(Boolean)
+			.join(" "),
 	summary: (ready, progress) => i18n.dl_summary({ ready, progress }),
 	movies: i18n.nav_movies(),
 	episodes: (n) =>
@@ -43,6 +53,7 @@ export const downloadWords = (): Words => ({
 		})[code],
 	kept: (size) => i18n.dl_kept({ size }),
 	perSecond: (speed, eta) => i18n.dl_per_second({ speed, eta }),
+	speed: (speed) => i18n.dl_speed({ speed }),
 	seconds: (value) => i18n.player_unit_seconds({ value }),
 	minutes: (n) => i18n.dl_minutes({ n }),
 	hoursMinutes: (h, m) => i18n.dl_hours_minutes({ h, m }),
@@ -78,4 +89,6 @@ export const downloadWords = (): Words => ({
 	originalSuffix: i18n.dl_original_suffix(),
 	described: describedLabel,
 	cantShow: i18n.dl_cant_show(),
+	unknownSize: i18n.dl_size_unknown(),
+	plusVideo: (size) => i18n.dl_total_plus_video({ size }),
 });

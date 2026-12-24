@@ -722,9 +722,11 @@ if (import.meta.env.DEV)
 			<DownloadPicker
 				title={pv.title}
 				note={pv.qNote}
+				video={pv.video}
 				audio={pv.audio}
 				subs={pv.subs}
 				total={pv.total}
+				count={pv.count}
 				canDownload={pv.canDownload}
 				quality={lastPick.quality}
 				qualities={pickQualities}
@@ -733,9 +735,11 @@ if (import.meta.env.DEV)
 				words={{
 					quality: i18n.dl_quality(),
 					qualityGroup: i18n.dl_quality_label(),
+					video: i18n.dl_video(),
 					audio: i18n.player_audio(),
 					subtitles: i18n.player_subtitles(),
 					remember: i18n.dl_pick_remember(),
+					total: i18n.dl_total(),
 					cancel: i18n.settings_cancel(),
 					download: i18n.dl_download_short(),
 					close: i18n.shell_close(),

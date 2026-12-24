@@ -1,5 +1,5 @@
-import { converts, estimate, sizeText, videoRate } from "#lib/core/download-size.ts";
-import { keyOf, pickDefaults, type Video } from "#lib/core/downloads-view.ts";
+import { converts, estimate, videoRate } from "#lib/core/download-size.ts";
+import { keyOf, pickDefaults, totalText, type Video } from "#lib/core/downloads-view.ts";
 import { type DownloadsPort, entry, remove, retry, start } from "#lib/core/downloads.svelte.ts";
 import { nowPlaying, stop } from "#lib/core/playback/now-playing.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
@@ -89,36 +89,44 @@ function requestsOf(
 	quality: DownloadQuality,
 	audio: number[],
 	subs: number[],
-): DownloadRequest[] {
+) {
 	const taken = tracks.audio.filter((t) => audio.includes(t.index));
 	const shown = tracks.subtitles.filter((t) => subs.includes(t.index) && canShowSub(t));
-	return items.map((it) => ({
-		key: it.key,
-		media_id: it.mediaId,
-		quality,
-		audio: taken.map((t) => ({
-			index: t.index,
-			language: t.language,
-			codec: t.codec,
-			converted: converts(t.codec, quality),
-		})),
-		subtitles: shown.map((t) => ({ index: t.index, language: t.language, codec: t.codec })),
-		size: Math.round(
-			estimate({
-				quality,
-				videoRate: video.rate,
-				codec: video.codec,
-				source: tracks.video,
-				minutes: it.minutes,
-				audio: tracks.audio,
-				picked: audio,
-				subs: tracks.subtitles,
-				pickedSubs: shown.map((t) => t.index),
-			}).total,
-		),
-		meta: it.meta,
-		watched: it.watched,
-	}));
+	const sizes = items.map((it) =>
+		estimate({
+			quality,
+			videoRate: video.rate,
+			codec: video.codec,
+			source: tracks.video,
+			minutes: it.minutes,
+			audio: tracks.audio,
+			picked: audio,
+			subs: tracks.subtitles,
+			pickedSubs: shown.map((t) => t.index),
+		}),
+	);
+	const requests = items.map(
+		(it, i): DownloadRequest => ({
+			key: it.key,
+			media_id: it.mediaId,
+			quality,
+			audio: taken.map((t) => ({
+				index: t.index,
+				language: t.language,
+				codec: t.codec,
+				converted: converts(t.codec, quality),
+			})),
+			subtitles: shown.map((t) => ({ index: t.index, language: t.language, codec: t.codec })),
+			size: sizes[i]?.video ? Math.round(sizes[i].total) : 0,
+			meta: it.meta,
+			watched: it.watched,
+		}),
+	);
+	const sum = {
+		video: sizes.every((s) => s.video > 0) ? sizes.reduce((n, s) => n + s.video, 0) : 0,
+		total: sizes.reduce((n, s) => n + s.total, 0),
+	};
+	return { requests, sum };
 }
 
 async function begin(
@@ -132,7 +140,7 @@ async function begin(
 ) {
 	const first = items[0];
 	if (!first) return;
-	const requests = requestsOf(items, tracks, video, quality, audio, subs);
+	const { requests, sum } = requestsOf(items, tracks, video, quality, audio, subs);
 	try {
 		await start(p.downloads, requests, await p.capabilities());
 	} catch {
@@ -148,10 +156,13 @@ async function begin(
 	const text = subLangs
 		? i18n.dl_toast_line({ quality: named, languages: audioLangs, subs: subLangs })
 		: i18n.dl_toast_line_none({ quality: named, languages: audioLangs });
-	const total = requests.reduce((n, r) => n + r.size, 0);
+	const words = {
+		unknownSize: i18n.dl_size_unknown(),
+		plusVideo: (size: string) => i18n.dl_total_plus_video({ size }),
+	};
 	toast(
 		items.length > 1
-			? i18n.dl_toast_downloading_many({ n: items.length, size: sizeText(total) })
+			? i18n.dl_toast_downloading_many({ n: items.length, size: totalText(sum, words) })
 			: i18n.dl_toast_downloading({ label: first.label }),
 		{ text },
 	);
@@ -172,11 +183,7 @@ export async function request(p: AskPort, asked: AskItem[], label: string, genre
 	try {
 		const [found, rates] = await Promise.all([p.tracks(first.mediaId), p.rates(first.mediaId)]);
 		tracks = found;
-		video = {
-			rate: videoRate(rates, tracks.audio),
-			codec: rates.codec,
-			guessed: !rates.file && !rates.video,
-		};
+		video = { rate: videoRate(rates, tracks.audio), codec: rates.codec };
 		items = timed(asked, rates.minutes);
 	} catch {
 		toast(i18n.settings_err_unknown(), { icon: "wifi", warning: true });

@@ -14,7 +14,8 @@ const {
 	retry,
 	start,
 } = await import("../src/lib/core/downloads.svelte.ts");
-const { asking, request } = await import("../src/lib/core/download-ask.svelte.ts");
+const { asking, confirmPick, request } = await import("../src/lib/core/download-ask.svelte.ts");
+const { activeToast } = await import("../src/lib/core/toast.svelte.ts");
 const { net, reportUnreachable, watchOnline } = await import("../src/lib/core/online.svelte.ts");
 
 const row = (key: string, state: DownloadEntry["state"]) =>
@@ -183,14 +184,25 @@ eq(asked, 5);
 		asking.pick?.items.map((it) => it.minutes),
 		[57, 50, 57],
 	);
-	eq(asking.pick?.video.guessed, false);
+	eq(asking.pick?.video.rate, 3e6 - 640_000);
 	await request(ask(0, 0), items, "Season 1");
 	same(
 		asking.pick?.items.map((it) => it.minutes),
 		[52, 50, 0],
 	);
-	eq(asking.pick?.video.guessed, true);
+	eq(asking.pick?.video.rate, 0);
 	asking.pick = null;
+
+	// What is queued carries the estimate, or 0 when the video's size is unknown: never the tracks passed off as the whole.
+	const started = async (file: number) => {
+		const p = { ...ask(60, file), downloads: port([]) };
+		await request(p, items.slice(0, 2), "Season 1");
+		await confirmPick();
+		const [call] = p.downloads.calls as [string, { size: number }[]][];
+		return [call?.[1].map((r) => r.size), activeToast()?.title];
+	};
+	same(await started(3e6), [[1_350_000_000, 1_125_000_000], "Downloading 2 episodes · 2.5 GB"]);
+	same(await started(0), [[0, 0], "Downloading 2 episodes · 528 MB + video"]);
 }
 
 console.log("downloads-store-check: ok");

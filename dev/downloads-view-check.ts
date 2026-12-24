@@ -4,6 +4,7 @@ import { must } from "./must.ts";
 import {
 	audioRate,
 	converts,
+	downscales,
 	estimate,
 	qualityRate,
 	savesNothing,
@@ -20,6 +21,7 @@ import {
 	popoverView,
 	rateText,
 	storageView,
+	totalText,
 	type Words,
 } from "../src/lib/core/downloads-view.ts";
 import { language } from "../src/lib/core/playback/rules.ts";
@@ -43,6 +45,8 @@ const w: Words = {
 	subName: (t) => language(t.language),
 	subKind: (t) => (/pgs/.test(t.codec) ? "Image (PGS)" : "Text (SRT)"),
 	videoName: (v) => `${v.height}p ${v.codec}`,
+	convertedName: (q, codec, v) =>
+		`${v && !downscales(q, v) ? `${v.height}p` : q}${codec && ` ${codec}`}`,
 	summary: (n, m) => `${n} ready · ${m} in progress`,
 	movies: "Movies",
 	episodes: (n) => `${n} episode${n > 1 ? "s" : ""}`,
@@ -63,6 +67,7 @@ const w: Words = {
 		})[c],
 	kept: (s) => `${s} kept`,
 	perSecond: (x, eta) => `${x} MB/s · ${eta} left`,
+	speed: (x) => `${x} MB/s`,
 	seconds: (n) => `${n} s`,
 	minutes: (n) => `${n} min`,
 	hoursMinutes: (h, m) => `${h} h ${m} min`,
@@ -95,6 +100,8 @@ const w: Words = {
 	originalSuffix: " · original",
 	described: (code) => `${language(code)} (audio description)`,
 	cantShow: "can’t be shown here",
+	unknownSize: "unknown",
+	plusVideo: (s) => `${s} + video`,
 };
 
 type Spec = {
@@ -276,6 +283,8 @@ eq(storageView({ used: 0, other: 600e9, free: 400e9 }, w).usedPct, 1);
 eq(keyOf("series", 3, 2, 4), "series:3:2:4");
 eq(keyOf("movies", 7), "movies:7");
 eq(rateText(0, 5, w), "Starting…");
+eq(rateText(0, null, w), "Starting…");
+eq(rateText(1_500_000, null, w), "1.5 MB/s");
 eq(rateText(1_500_000, 3e6, w), "1.5 MB/s · 2 s left");
 eq(rateText(12_400_000, 12.4e6 * 240, w), "12 MB/s · 4 min left");
 eq(rateText(2e6, 2e6 * 4320, w), "2.0 MB/s · 1 h 12 min left");
@@ -436,7 +445,12 @@ eq(converts("aac", "720p"), false);
 
 eq(videoRate({ file: 20e6, video: 0 }, audio.slice(0, 2)), 20e6 - 4_600_000 - 640_000);
 eq(videoRate({ file: 20e6, video: 12e6 }, audio), 12e6);
-eq(videoRate({ file: 0, video: 0 }, audio), 1_000_000);
+eq(videoRate({ file: 0, video: 0 }, audio), 0);
+// The guessed audio rates leave less than any video here takes: they are wrong, so the video is unknown.
+eq(videoRate({ file: 6e6, video: 0 }, audio.slice(0, 2)), 0);
+eq(videoRate({ file: 2e6, video: 0 }, audio), 0);
+// Audio rates the file gives are no guess, however little they leave.
+eq(videoRate({ file: 1e6, video: 0 }, [{ ...must(audio[1]), bit_rate: 224_000 }]), 776_000);
 // A lean 1080p film: 720p keeps 44% of the pixels and of the rate, not the cap.
 const hd = { width: 1920, height: 1080 };
 eq(qualityRate("original", 5.1e6, hd), 5.1e6);
@@ -479,6 +493,16 @@ eq(must(estimate({ ...season, subs: tagged }).subs[0]), (80 * 6000) / 8);
 eq(must(estimate({ ...season, subs }).subs[0]), 2 * 60e3);
 ok(savesNothing(92, 100));
 ok(!savesNothing(80, 100));
+// With no video rate, no quality makes one up from its cap or its minimum: the total holds the tracks alone.
+for (const quality of ["original", "1080p", "720p"] as const)
+	for (const source of [null, { width: 3840, height: 2160 }]) {
+		const e = estimate({ ...base, videoRate: 0, quality, source, codec: "h264", picked: [2] });
+		eq(e.video, 0);
+		eq(e.total, must(e.audio[1]));
+	}
+eq(totalText({ video: 4e9, total: 5e9 }, w), "5.0 GB");
+eq(totalText({ video: 0, total: 235e6 }, w), "235 MB + video");
+eq(totalText({ video: 0, total: 0 }, w), "unknown");
 eq(sizeText(1.84e9), "1.8 GB");
 eq(sizeText(6.4e8), "640 MB");
 eq(sizeText(60000), "60 KB");
@@ -500,7 +524,8 @@ eq(
 );
 const three = pv({ quality: "1080p", count: 3 });
 eq(three.qNote, "The server converts them to 1080p first, so the download takes longer to start.");
-ok(three.total.endsWith(" · 3 episodes"), three.total);
+eq(three.count, "3 episodes");
+eq(pv({}).count, "");
 eq(must(pv({}).audio[0]).sub, "TrueHD 7.1");
 eq(must(pv({}).audio[0]).label, "English · original");
 eq(must(pv({ quality: "1080p" }).audio[0]).sub, "TrueHD 7.1 → EAC3 5.1");
@@ -512,6 +537,9 @@ const cant = pv({ subs: [5] }, () => false);
 eq(must(cant.subs[1]).disabled, true);
 ok(must(cant.subs[1]).sub.endsWith("can’t be shown here"));
 eq(must(cant.subs[1]).on, false);
+eq(must(cant.subs[1]).size, "");
+eq(must(pv({}).subs[1]).sub, "Image (PGS)");
+eq(must(pv({}).subs[1]).size, "30 MB");
 eq(must(pv({ subs: [5] }, (t) => t.index !== 5).subs[0]).disabled, false);
 eq(pv({ audio: [] }).canDownload, false);
 eq(pv({}).canDownload, true);
@@ -529,19 +557,89 @@ for (const [rate, own] of [
 			audio: [{ ...must(audio[1]), bit_rate: own }],
 			subtitles: [],
 		};
-		const note = (guessed: boolean) =>
+		const note = (known: boolean) =>
 			pickView(
 				{ label: "E", count: 1, quality, audio: [2], subs: [], remember: false },
 				lean,
-				{ rate, codec: "hevc", guessed },
+				{ rate: known ? rate : 0, codec: "hevc" },
 				57,
 				() => true,
 				w,
 			).qNote;
-		eq(note(false), `${quality} is no smaller`);
-		// Sizes drawn from a guess prove nothing.
-		ok(note(true).startsWith("The server converts it"));
+		eq(note(true), `${quality} is no smaller`);
+		// An unknown size proves nothing.
+		ok(note(false).startsWith("The server converts it"));
 	}
+
+// The video line: the chosen quality, what it is made from and into, and its size; the sheet's lines add up to the total.
+{
+	const video = (
+		quality: "original" | "1080p" | "720p",
+		rate: number,
+		codec = "hevc",
+		from = tracks,
+	) =>
+		pickView(
+			{ label: "E", count: 1, quality, audio: [2], subs: [4], remember: false },
+			from,
+			{ rate, codec },
+			49,
+			() => true,
+			w,
+		);
+	same(video("original", 20e6).video, {
+		label: "Original",
+		sub: "2160p hevc",
+		size: "7.3 GB",
+		sized: true,
+	});
+	eq(video("720p", 20e6).video.sub, "2160p hevc → 720p hevc");
+	eq(video("1080p", 20e6).video.size, "1.8 GB");
+	eq(video("1080p", 20e6, "").video.sub, "2160p hevc → 1080p");
+	const low = { ...tracks, video: { codec: "h264", width: 1280, height: 720 } };
+	eq(video("1080p", 2e6, "hevc", low).video.sub, "720p h264 → 720p hevc");
+	eq(video("1080p", 2e6, "hevc", { ...tracks, video: null }).video.sub, "1080p hevc");
+	eq(video("original", 2e6, "hevc", { ...tracks, video: null }).video.sub, "");
+	for (const quality of ["original", "1080p", "720p"] as const) {
+		const v = video(quality, 0);
+		eq(v.video.size, "unknown");
+		eq(v.video.sized, false);
+		eq(v.total, "235 MB + video");
+	}
+	const season = pickView(
+		{ label: "S", count: 6, quality: "original", audio: [2], subs: [], remember: false },
+		tracks,
+		{ rate: 0, codec: "" },
+		300,
+		() => true,
+		w,
+	);
+	same(
+		[season.total, season.count, season.video.size],
+		["1.4 GB + video", "6 episodes", "unknown"],
+	);
+}
+
+// A queued entry of unknown size, 0 until the server gives it, is never drawn as a size nor weighed as one.
+{
+	const queued = make({ id: 9, title: "X", season: 1, episode: 2, size: 0, state: "queued" });
+	eq(must(pageView([queued], 0, w).active[0]).sub, "1080p");
+	eq(must(pageView([queued], 0, { ...w, wifi: " · Wi-Fi" }).active[0]).sub, "1080p · Wi-Fi");
+	const alone = popoverView([queued.key], () => queued, 0, "X", w);
+	same([alone.got, alone.size, alone.progress], ["", "unknown", 0]);
+	const first = make({
+		id: 9,
+		title: "X",
+		season: 1,
+		episode: 1,
+		size: 1e9,
+		state: "downloading",
+		progress: 0.5,
+	});
+	const two = new Map([first, queued].map((e) => [e.key, e]));
+	const both = popoverView([...two.keys()], (k) => two.get(k), 5e6, "X", w);
+	same([both.got, both.rate, both.progress], ["500 MB", "5.0 MB/s", 25]);
+}
 
 // An audio description is named, never the original, and picked only when there is nothing else.
 {

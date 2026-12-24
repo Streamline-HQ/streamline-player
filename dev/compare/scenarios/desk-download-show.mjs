@@ -35,7 +35,7 @@ export default async (ctx) => {
   out.season = { title: await dlg().getAttribute("aria-label"), total: norm(await dlg().locator(".total").textContent()), note: norm(await dlg().locator(".note").textContent()) };
   expect("season picker", out.season.title, "Download Season 1");
   const wantEpisodes = epCount - 1;
-  if (!out.season.total.endsWith(` · ${wantEpisodes} episodes`)) throw new Error(`season total ${out.season.total} for ${wantEpisodes}`);
+  if (!out.season.total.startsWith(`Total · ${wantEpisodes} episodes`)) throw new Error(`season total ${out.season.total} for ${wantEpisodes}`);
   if (!/converts them to 1080p/.test(out.season.note)) throw new Error(`season note ${out.season.note}`);
   await shot("desk-download-picker-season");
   await confirm().click();

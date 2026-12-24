@@ -23,11 +23,14 @@ export default async (ctx) => {
     title: await dlg().getAttribute("aria-label"),
     quality: await dlg().locator("fieldset button[aria-pressed=true]").textContent(),
     note: norm(await dlg().locator(".note").textContent()),
-    audio: await dlg().locator('.list').first().getByRole("checkbox").evaluateAll((els) => els.map((e) => ({ on: String(e.checked), text: e.closest("label").innerText.replace(/\s+/g, " ").trim() }))),
+    video: await dlg().locator(".list").first().locator(".row").evaluate((el) => [...el.querySelectorAll(".name, .sub, .size")].map((e) => e.textContent)),
+    audio: await dlg().locator('.list').nth(1).getByRole("checkbox").evaluateAll((els) => els.map((e) => ({ on: String(e.checked), text: e.closest("label").innerText.replace(/\s+/g, " ").trim() }))),
     total: norm(await dlg().locator(".total").textContent()),
     enabled: await confirm().isEnabled(),
   };
   expect("picker", [out.picker.title, out.picker.quality, out.picker.note], [`Download ${movie}`, "1080p", "The server converts it to 1080p first, so the download takes longer to start."]);
+  // The codec after the arrow is the one this machine's engine would encode in.
+  if (out.picker.video[0] !== "1080p" || !/^4K HEVC 10-bit HDR10 → 1080p (H\.264|HEVC|AV1)$/.test(out.picker.video[1])) throw new Error(`video row ${out.picker.video}`);
   expect("audio rows", out.picker.audio.map((a) => a.on), ["true", "false", "false"]);
   if (!/^English · original/.test(out.picker.audio[0].text)) throw new Error(`first audio ${out.picker.audio[0].text}`);
   if (!/TrueHD 7\.1 → EAC3 5\.1/.test(out.picker.audio[0].text)) throw new Error(`1080p converts TrueHD: ${out.picker.audio[0].text}`);
@@ -36,11 +39,11 @@ export default async (ctx) => {
 
   await dlg().locator("fieldset button", { hasText: "Original" }).click();
   await wait(500);
-  out.original = { note: norm(await dlg().locator(".note").textContent()), pressed: await dlg().locator("fieldset button[aria-pressed=true]").textContent(), first: norm(await dlg().locator('.list').first().locator(".row").first().innerText()) };
+  out.original = { note: norm(await dlg().locator(".note").textContent()), pressed: await dlg().locator("fieldset button[aria-pressed=true]").textContent(), first: norm(await dlg().locator('.list').nth(1).locator(".row").first().innerText()) };
   if (!/^The file as it is on the server: .+\. Nothing is converted\.$/.test(out.original.note)) throw new Error(`note ${out.original.note}`);
   if (!/TrueHD 7\.1$/.test(out.original.first.split("\n").join(" ").replace(/\s+\S+ GB$|\s+\d+ MB$/, "").trim())) throw new Error(`original keeps TrueHD: ${out.original.first}`);
   await shot("desk-download-picker-original");
-  const boxes = dlg().locator('.list').first().getByRole("checkbox");
+  const boxes = dlg().locator('.list').nth(1).getByRole("checkbox");
   const total0 = norm(await dlg().locator(".total").textContent());
   await boxes.nth(0).click();
   await wait(300);
@@ -51,9 +54,9 @@ export default async (ctx) => {
   await wait(300);
   expect("one picked enables", await confirm().isEnabled(), true);
   await boxes.nth(0).click();
-  await dlg().locator('.subs').getByRole("checkbox").first().click();
+  await dlg().locator('.list').nth(2).getByRole("checkbox").first().click();
   await wait(300);
-  out.cantShow = await dlg().locator('.subs').getByRole("checkbox").evaluateAll((els) => els.map((e) => ({ dis: e.disabled, on: String(e.checked), text: e.closest("label").innerText.replace(/\s+/g, " ").trim() })));
+  out.cantShow = await dlg().locator('.list').nth(2).getByRole("checkbox").evaluateAll((els) => els.map((e) => ({ dis: e.disabled, on: String(e.checked), text: e.closest("label").innerText.replace(/\s+/g, " ").trim() })));
   expect("vobsub", [out.cantShow[3].dis, /can’t be shown here/.test(out.cantShow[3].text)], [true, true]);
   await confirm().click();
   await wait(900);

@@ -6,14 +6,14 @@ import Dialog from "#lib/ui/Dialog.svelte";
 import Icon from "#lib/ui/Icon.svelte";
 import "#lib/ui/ui.css";
 
-const MAX_HEIGHT = 420;
-
 let {
 	title,
 	note,
+	video,
 	audio,
 	subs,
 	total,
+	count,
 	canDownload,
 	quality,
 	qualities,
@@ -29,9 +29,12 @@ let {
 }: {
 	title: string;
 	note: string;
+	video: { label: string; sub: string; size: string; sized: boolean };
 	audio: PickRow[];
 	subs: PickRow[];
 	total: string;
+	/** How many episodes the total is for, empty for one file. */
+	count: string;
 	canDownload: boolean;
 	quality: string;
 	qualities: [string, string][];
@@ -40,9 +43,11 @@ let {
 	words: {
 		quality: string;
 		qualityGroup: string;
+		video: string;
 		audio: string;
 		subtitles: string;
 		remember: string;
+		total: string;
 		cancel: string;
 		download: string;
 		close: string;
@@ -62,8 +67,22 @@ let {
 	</span>
 {/snippet}
 
+{#snippet track(t: PickRow, ontoggle: (index: number) => void)}
+	<label class="row" class:off={t.disabled}>
+		<input type="checkbox" checked={t.on} disabled={t.disabled} onchange={() => ontoggle(t.index)}>
+		{@render box(t.on)}
+		<span class="text">
+			<span class="name">{t.label}</span>
+			<span class="sub">{t.sub}</span>
+		</span>
+		{#if t.size}
+			<span class="size" class:in={t.on}>{t.size}</span>
+		{/if}
+	</label>
+{/snippet}
+
 <Dialog {title} closeLabel={words.close} {shown} onclose={oncancel}>
-	<div class="body" style:max-height="{MAX_HEIGHT}px">
+	<div class="body">
 		<div class="section">
 			<span class="eyebrow">{words.quality}</span>
 			<ChoicePills
@@ -75,39 +94,30 @@ let {
 			<span class="note">{note}</span>
 		</div>
 		<div class="list">
+			<span class="eyebrow">{words.video}</span>
+			<div class="row fixed">
+				<span class="icon"><Icon name="film" size={18} stroke={1.75} /></span>
+				<span class="text">
+					<span class="name">{video.label}</span>
+					{#if video.sub}
+						<span class="sub">{video.sub}</span>
+					{/if}
+				</span>
+				<span class="size" class:in={video.sized}>{video.size}</span>
+			</div>
+		</div>
+		<div class="list">
 			<span class="eyebrow">{words.audio}</span>
 			{#each audio as a (a.index)}
-				<label class="row">
-					<input type="checkbox" checked={a.on} onchange={() => onaudio(a.index)}>
-					{@render box(a.on)}
-					<span class="text">
-						<span class="name">{a.label}</span>
-						<span class="sub">{a.sub}</span>
-					</span>
-					<span class="size">{a.size}</span>
-				</label>
+				{@render track(a, onaudio)}
 			{/each}
 		</div>
 		{#if subs.length}
 			<div class="list">
 				<span class="eyebrow">{words.subtitles}</span>
-				<div class="subs">
-					{#each subs as s (s.index)}
-						<label class="row" class:off={s.disabled}>
-							<input
-								type="checkbox"
-								checked={s.on}
-								disabled={s.disabled}
-								onchange={() => onsub(s.index)}
-							>
-							{@render box(s.on)}
-							<span class="text">
-								<span class="name">{s.label}</span>
-								<span class="sub">{s.sub}</span>
-							</span>
-						</label>
-					{/each}
-				</div>
+				{#each subs as s (s.index)}
+					{@render track(s, onsub)}
+				{/each}
 			</div>
 		{/if}
 		<div class="remember">
@@ -119,9 +129,23 @@ let {
 		</div>
 	</div>
 	{#snippet footer()}
-		<span class="total">{total}</span>
-		<Button variant="secondary" onclick={oncancel}>{words.cancel}</Button>
-		<Button variant="primary" disabled={!canDownload} onclick={onconfirm}>{words.download}</Button>
+		<div class="foot">
+			<div class="total">
+				<span class="what"
+					>{words.total}
+					{#if count}
+						<span class="count">{` · ${count}`}</span>
+					{/if}</span
+				>
+				<span class="sum">{total}</span>
+			</div>
+			<div class="actions">
+				<Button variant="secondary" onclick={oncancel}>{words.cancel}</Button>
+				<Button variant="primary" disabled={!canDownload} onclick={onconfirm}
+					>{words.download}</Button
+				>
+			</div>
+		</div>
 	{/snippet}
 </Dialog>
 
@@ -129,10 +153,7 @@ let {
 .body {
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
-	overflow-y: auto;
-	margin: 0 -6px;
-	padding: 0 6px;
+	gap: 16px;
 }
 
 .section,
@@ -150,7 +171,7 @@ let {
 	font: 500 10.5px var(--font-mono);
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
-	color: var(--fg-faint);
+	color: var(--fg-subtle);
 }
 
 .section .eyebrow {
@@ -162,12 +183,6 @@ let {
 	line-height: 1.45;
 	color: var(--fg-subtle);
 	text-wrap: pretty;
-}
-
-.subs {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
-	column-gap: 16px;
 }
 
 .row {
@@ -199,7 +214,11 @@ let {
 	cursor: inherit;
 }
 
-.row:hover:not(.off) {
+.row.fixed {
+	cursor: default;
+}
+
+.row:hover:not(.off, .fixed) {
 	background: var(--surface);
 }
 
@@ -252,6 +271,14 @@ let {
 	transform: scale(1);
 }
 
+.icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	color: var(--fg-subtle);
+}
+
 .text {
 	flex: 1;
 	min-width: 0;
@@ -274,7 +301,11 @@ let {
 	flex: none;
 	font: 400 12px var(--font-mono);
 	font-variant-numeric: tabular-nums;
-	color: var(--fg-muted);
+	color: var(--fg-subtle);
+}
+
+.size.in {
+	color: var(--fg);
 }
 
 .remember {
@@ -282,11 +313,40 @@ let {
 	border-top: 1px solid var(--border);
 }
 
+.foot {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
 .total {
-	margin-right: auto;
-	align-self: center;
-	font: 400 12px var(--font-mono);
-	font-variant-numeric: tabular-nums;
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--fg);
+}
+
+.what {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.count {
+	font-weight: 400;
 	color: var(--fg-subtle);
+}
+
+.sum {
+	font: 600 14px var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 10px;
 }
 </style>

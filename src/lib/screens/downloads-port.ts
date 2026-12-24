@@ -23,7 +23,7 @@ export const downloadsPort: DownloadsPort = {
 export const askPort: AskPort = {
 	downloads: downloadsPort,
 	tracks: (mediaId) => playbackPort.mediaTracks(mediaId),
-	// Without the file's bit rate the picker still opens: the estimate then rests on its floor.
+	// Without the file's bit rate the picker still opens, and says the video's size is unknown.
 	rates: (mediaId) =>
 		decisions(mediaId, [{}]).then(
 			(r) => ({

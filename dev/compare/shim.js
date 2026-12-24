@@ -71,6 +71,8 @@
         const e = dl.items.find((i) => ["queued", "preparing", "downloading", "waiting"].includes(i.state));
         if (!e) return;
         e.state = "downloading";
+        // The server's job gives the size an estimate could not.
+        e.size ||= 1.5e9;
         e.bytes = Math.min(e.size, e.bytes + bytes);
         e.progress = e.bytes / e.size;
         dl.rate = rate;

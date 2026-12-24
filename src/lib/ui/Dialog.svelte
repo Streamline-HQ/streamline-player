@@ -82,9 +82,9 @@ closeOnBack(
 	position: absolute;
 	inset: 0;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr);
+	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 	place-items: center;
-	padding: 24px;
+	padding: 0 24px;
 	pointer-events: none;
 	opacity: 0;
 	transform: translateY(10px) scale(0.98);
@@ -107,6 +107,19 @@ closeOnBack(
 }
 
 .panel > :global(.sl-dialog) {
+	display: flex;
+	flex-direction: column;
+	max-height: 88%;
+	box-sizing: border-box;
 	pointer-events: auto;
+}
+
+.panel :global(:is(.sl-dialog__head, .sl-dialog__foot)) {
+	flex: none;
+}
+
+.panel :global(.sl-dialog__body) {
+	min-height: 0;
+	overflow-y: auto;
 }
 </style>
