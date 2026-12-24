@@ -199,7 +199,7 @@ const sample: DownloadEntry[] = [
 const page = pageView(sample, 5_000_000, w);
 eq(page.summary, "11 ready · 2 in progress");
 eq(page.empty, false);
-eq(must(page.active[0]).title, "Severance · S2 E4");
+eq(must(page.active[0]).title, "Severance · S02E04");
 eq(must(page.active[0]).pct, 46);
 eq(must(page.active[0]).sub, "1080p · 0.74 of 1.6 GB");
 eq(must(page.active[0]).state, "downloading");
@@ -239,7 +239,7 @@ eq(must(g[1]).firstSeason, 1);
 eq(must(g[1]).titleId, 1);
 eq(must(g[1]).titleKind, "series");
 eq(must(g[1]).keys.length, 5);
-eq(must(must(must(g[1]).seasons[0]).cards[0]).head, "E1 · Episode 1");
+eq(must(must(must(g[1]).seasons[0]).cards[0]).head, "E01 · Episode 1");
 eq(must(must(must(g[1]).seasons[0]).cards[0]).line, "48 min");
 eq(must(must(must(g[1]).seasons[0]).cards[0]).meta, "1080p · 1.8 GB");
 eq(must(must(must(g[1]).seasons[0]).cards[1]).meta, "1080p · 1.5 GB · watched");
@@ -288,16 +288,16 @@ same(none, {
 	label: "Download Dune",
 	short: "Download",
 });
-const finished = buttonState(sample[0], "Severance S1 E1", w);
+const finished = buttonState(sample[0], "Severance S01E01", w);
 eq(finished.icon, "circle-arrow-down");
 eq(finished.tone, "accent");
-eq(finished.label, "Remove download of Severance S1 E1");
+eq(finished.label, "Remove download of Severance S01E01");
 eq(finished.short, "On device");
-const ring = buttonState(sample[5], "Severance S2 E4", w);
+const ring = buttonState(sample[5], "Severance S02E04", w);
 eq(ring.icon, null);
 eq(ring.tone, "progress");
 eq(ring.pct, 46);
-eq(ring.label, "Cancel download of Severance S2 E4");
+eq(ring.label, "Cancel download of Severance S02E04");
 eq(ring.short, "46%");
 
 const ten = Array.from({ length: 10 }, (_, i) => keyOf("series", 1, 1, i + 1));
@@ -346,7 +346,7 @@ const pop1 = popoverView(
 	[must(sample[5]).key],
 	(k) => sample.find((e) => e.key === k),
 	5e6,
-	"Severance S2 E4",
+	"Severance S02E04",
 	w,
 );
 eq(pop1.state, "downloading");
@@ -374,7 +374,7 @@ const doneOne = popoverView(
 	[must(sample[0]).key],
 	(k) => sample.find((e) => e.key === k),
 	0,
-	"Severance S1 E1",
+	"Severance S01E01",
 	w,
 );
 eq(doneOne.state, "done");

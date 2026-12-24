@@ -1,4 +1,5 @@
 import { dateLocale } from "#lib/core/date-locale.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import type {
 	AdminDevice,
 	AdminLibrary,
@@ -574,9 +575,9 @@ export function sections(
 			kind: x.title.kind,
 			title: title?.title ?? "—",
 			sub: ep
-				? `S${x.season} E${x.episode} · ${ep.title}`
+				? `${episodeCode(x.season ?? 0, x.episode ?? 0)} · ${ep.title}`
 				: x.season !== undefined
-					? `S${x.season} E${x.episode}`
+					? episodeCode(x.season, x.episode ?? 0)
 					: title
 						? [title.year, w.runtime(title.runtime ?? 0)].join(" · ")
 						: "",

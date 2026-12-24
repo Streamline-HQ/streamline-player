@@ -1,4 +1,5 @@
 <script lang="ts">
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { choiceFor, type Choice, type Ref } from "#lib/core/playback/choice.ts";
 import { episodesOf, stillPos } from "#lib/core/format.ts";
 import type { Kind, Title } from "#lib/core/types.ts";
@@ -65,7 +66,7 @@ async function load(k: Kind, i: number, ep: number | null, wantsResume: boolean)
 		choiceRef: { kind: "series", id: i, season: e.season, episode: e.number },
 		choice: choiceFor({ kind: "series", id: i, season: e.season, episode: e.number }),
 		heading: e.title,
-		eyebrow: `${t.title} · S${e.season} E${e.number}`,
+		eyebrow: `${t.title} · ${episodeCode(e.season, e.number)}`,
 		frame: still,
 		poster: artwork("series", i, "poster"),
 		framePos: stillPos(e.number, e.season),
@@ -74,12 +75,14 @@ async function load(k: Kind, i: number, ep: number | null, wantsResume: boolean)
 			: 0,
 		next: following
 			? {
-					code: `S${following.season} · E${following.number}`,
+					code: episodeCode(following.season, following.number),
 					title: following.title,
 					overview: following.overview,
 					still,
 					stillPos: stillPos(following.number, following.season),
-					label: i18n.player_play_episode({ season: following.season, episode: following.number }),
+					label: i18n.player_play_episode({
+						code: episodeCode(following.season, following.number),
+					}),
 					href: `/player/series/${i}?ep=${following.id}`,
 				}
 			: null,

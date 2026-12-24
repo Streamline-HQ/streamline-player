@@ -1,4 +1,5 @@
 import { dateLocale } from "#lib/core/date-locale.ts";
+import { episodeCode, episodeList } from "#lib/core/episode-code.ts";
 import type { ActivityEvent, ActivityKind, FileSummary, Kind, Title } from "#lib/core/types.ts";
 
 export type Filter = "all" | "library" | "downloads" | "system";
@@ -44,14 +45,14 @@ export function timeLabel(at: Date, now: Date, locale: string) {
 export type Words = {
 	groups: Record<Group, string>;
 	newEpisodes(count: number): string;
-	episodesReady(season: number, list: string, count: number): string;
+	episodesReady(list: string, count: number): string;
 	seasonAdded(season: number): string;
 	episodeCount(count: number): string;
 	movieAdded: string;
 	upgraded(is4k: boolean): string;
 	replaced(previous: string, quality: string): string;
 	downloadFinished: string;
-	downloadedEpisode(season: number, episode: number): string;
+	downloadedEpisode(code: string): string;
 	downloadedMovie: string;
 	deviceSignedIn: string;
 	serverUpdated: string;
@@ -94,12 +95,6 @@ const quality = (f?: FileSummary) =>
 		.filter(Boolean)
 		.join(" · ");
 
-function episodeList(numbers: number[]) {
-	const sorted = [...numbers].sort((a, b) => a - b);
-	const run = sorted.length > 1 && sorted.slice(1).every((n, i) => n - 1 === sorted[i]);
-	return run ? `E${sorted[0]}–E${sorted.at(-1)}` : sorted.map((n) => `E${n}`).join(", ");
-}
-
 const DEVICE_ICON: Record<string, string> = {
 	ios: "smartphone",
 	android: "smartphone",
@@ -117,7 +112,7 @@ const words_of = (e: ActivityEvent, w: Words) => {
 			const eps = e.episodes ?? [];
 			return {
 				head: w.newEpisodes(eps.length),
-				text: w.episodesReady(e.season ?? 1, episodeList(eps), eps.length),
+				text: w.episodesReady(episodeList(e.season ?? 1, eps), eps.length),
 			};
 		}
 		case "season":
@@ -133,7 +128,10 @@ const words_of = (e: ActivityEvent, w: Words) => {
 			const ep = e.episodes?.[0];
 			return {
 				head: w.downloadFinished,
-				text: ep === undefined ? w.downloadedMovie : w.downloadedEpisode(e.season ?? 1, ep),
+				text:
+					ep === undefined
+						? w.downloadedMovie
+						: w.downloadedEpisode(episodeCode(e.season ?? 1, ep)),
 			};
 		}
 		case "device":

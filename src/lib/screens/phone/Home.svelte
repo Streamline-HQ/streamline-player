@@ -13,6 +13,7 @@ import {
 	topGenre,
 	years,
 } from "#lib/core/browse.ts";
+import { episodeCode, episodeRange } from "#lib/core/episode-code.ts";
 import { badges, left, runtime, stillPos } from "#lib/core/format.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
 import { account } from "#lib/core/me.svelte.ts";
@@ -97,8 +98,10 @@ function eyebrow(f: NonNullable<typeof lib.feed>["featured"][number], t: Title) 
 		const first = f.episodes[0];
 		const last = f.episodes.at(-1);
 		return first === last
-			? i18n.home_eyebrow_episode({ season: f.season, episode: first as number })
-			: i18n.home_eyebrow_episodes({ season: f.season, from: first as number, to: last as number });
+			? i18n.home_eyebrow_episode({ code: episodeCode(f.season, first as number) })
+			: i18n.home_eyebrow_episodes({
+					codes: episodeRange(f.season, first as number, last as number),
+				});
 	}
 	const day = arrivalDay(t.added_at.slice(0, 10), now);
 	return day === "today"
@@ -126,16 +129,11 @@ const slides = $derived.by(() => {
 			out.push({
 				...base,
 				meta: episode
-					? i18n.home_phone_episode_meta({
-							season: going.season as number,
-							episode: going.episode as number,
-							left: left(going.left),
-						})
+					? `${episodeCode(going.season as number, going.episode as number)} · ${left(going.left)}`
 					: [t.year, t.runtime ? runtime(t.runtime) : "", quality(t)].filter(Boolean).join(" · "),
 				primary: episode
 					? (going.next ? i18n.detail_play_episode : i18n.detail_resume_episode)({
-							season: going.season as number,
-							episode: going.episode as number,
+							code: episodeCode(going.season as number, going.episode as number),
 						})
 					: i18n.common_resume(),
 				...(going.next

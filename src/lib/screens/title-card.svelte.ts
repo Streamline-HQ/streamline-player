@@ -3,6 +3,7 @@ import { clickGroup, clickOne } from "#lib/core/download-ask.svelte.ts";
 import { episodeItem, episodeKey, movieItem, movieKey } from "#lib/core/download-items.ts";
 import { entry } from "#lib/core/downloads.svelte.ts";
 import { bulkState, buttonState } from "#lib/core/downloads-view.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { applyHidden, applyWatch, lib } from "#lib/core/library.svelte.ts";
 import { episodeFor, playHref } from "#lib/core/library-view.ts";
 import { type Choice, defaultChoice, storeChoice } from "#lib/core/playback/choice.ts";
@@ -191,7 +192,7 @@ export function playLabel(kind: Kind, t: Title) {
 			: i18n.library_play_title({ title: t.title });
 	const ep = episodeFor(t, lib.watch);
 	return ep && "number" in ep
-		? i18n.library_play_episode({ title: t.title, season: ep.season, episode: ep.number })
+		? i18n.library_play_episode({ title: t.title, code: episodeCode(ep.season, ep.number) })
 		: i18n.library_play_title({ title: t.title });
 }
 

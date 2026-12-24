@@ -17,17 +17,17 @@ export default async (ctx) => {
   const show = norm(await app.locator("h1").first().textContent());
   const eps = app.locator(".grid .ep");
   const epCount = await eps.count();
-  const epButton = (n) => app.locator(`.grid .ep button[aria-label="Download ${show} S1 E${n}"]`);
+  const epButton = (n) => app.locator(`.grid .ep button[aria-label="Download ${show} S01E0${n}"]`);
   await epButton(1).click();
   await wait(800);
-  expect("episode picker", [await dlg().getAttribute("aria-label"), norm(await dlg().locator(".total").textContent()).includes("episodes")], [`Download ${show} S1 E1`, false]);
+  expect("episode picker", [await dlg().getAttribute("aria-label"), norm(await dlg().locator(".total").textContent()).includes("episodes")], [`Download ${show} S01E01`, false]);
   await confirm().click();
   await wait(800);
   expect("episode started", (await starts()).at(-1).keys, ["series:1:1:1"]);
-  await app.locator(`.grid .ep button[aria-label="Cancel download of ${show} S1 E1"]`).waitFor();
+  await app.locator(`.grid .ep button[aria-label="Cancel download of ${show} S01E01"]`).waitFor();
   await advance(1e12);
   await wait(500);
-  await app.locator(`.grid .ep button[aria-label="Remove download of ${show} S1 E1"]`).waitFor();
+  await app.locator(`.grid .ep button[aria-label="Remove download of ${show} S01E01"]`).waitFor();
 
   const bar = (label) => app.locator(`button[aria-label^="${label}"]`).first();
   await app.locator(`button[aria-label^="Download Season 1"]`).click();

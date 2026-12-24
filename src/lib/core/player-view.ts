@@ -1,3 +1,4 @@
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { episodesOf, runtime, stillPos } from "#lib/core/format.ts";
 import { episodeFor } from "#lib/core/library-view.ts";
 import { choiceFor } from "#lib/core/playback/choice.ts";
@@ -196,19 +197,19 @@ export async function loadLaunch(
 			season: e.season,
 			episode: e.number,
 			heading: e.title,
-			eyebrow: `${t.title} · S${e.season} E${e.number}`,
-			sub: `S${e.season} · E${e.number} — ${e.title}`,
+			eyebrow: `${t.title} · ${episodeCode(e.season, e.number)}`,
+			sub: `${episodeCode(e.season, e.number)} — ${e.title}`,
 			still,
 			poster,
 			framePos: stillPos(e.number, e.season),
 			synopsis: e.overview || t.overview,
 			next: following && {
-				code: `S${following.season} · E${following.number}`,
+				code: episodeCode(following.season, following.number),
 				title: following.title,
 				overview: following.overview,
 				still,
 				stillPos: stillPos(following.number, following.season),
-				label: i18n.player_play_episode({ season: following.season, episode: following.number }),
+				label: i18n.player_play_episode({ code: episodeCode(following.season, following.number) }),
 				href: `/player/series/${id}?ep=${following.id}`,
 			},
 			prev: before && { href: `/player/series/${id}?ep=${before.id}` },

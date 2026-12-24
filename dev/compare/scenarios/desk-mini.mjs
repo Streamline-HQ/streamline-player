@@ -162,7 +162,7 @@ export default async (ctx) => {
   const ok =
     out.starts === 1 && out.player && out.page.startsWith("/detail/series/1") &&
     out.mini && near(out.mini.right, 24) && near(out.mini.bottom, 24) && near(out.mini.width, 340) && Math.abs(out.mini.ratio - 16 / 9) < 0.02 &&
-    /^.+ · S\d+ E\d+$/.test(out.mini.title) &&
+    /^.+ · S\d{2,}E\d{2,}$/.test(out.mini.title) &&
     ["Pause", "Back to full player", "Close picture in picture"].every((l) => out.mini.buttons.includes(l)) &&
     out.viewportMatches && out.hole && near(out.hole.x, out.mini.art.x) && near(out.hole.width, out.mini.art.width) &&
     out.resizedMatches && out.rising && out.sessions === 1 &&

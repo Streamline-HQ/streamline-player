@@ -18,6 +18,7 @@ import {
 	techRows,
 	type TechMode,
 } from "#lib/core/detail.ts";
+import { episodeCode, episodeNumber } from "#lib/core/episode-code.ts";
 import {
 	addedText,
 	badges,
@@ -274,8 +275,7 @@ const primaryText = $derived.by(() => {
 	if (!primary) return i18n.common_play();
 	if (series)
 		return (resuming ? i18n.detail_resume_episode : i18n.detail_play_episode)({
-			season: primary.season ?? 1,
-			episode: primary.episode ?? 1,
+			code: episodeCode(primary.season ?? 1, primary.episode ?? 1),
 		});
 	const w = lib.watch.find((x) => x.media_id === primary.mediaId);
 	return resuming && w
@@ -320,7 +320,7 @@ async function mark(targets: Target[], to: boolean, message: string) {
 
 const resetLabel = $derived(
 	series && primary
-		? i18n.detail_reset_episode({ season: primary.season ?? 1, episode: primary.episode ?? 1 })
+		? i18n.detail_reset_episode({ code: episodeCode(primary.season ?? 1, primary.episode ?? 1) })
 		: i18n.detail_reset(),
 );
 
@@ -328,8 +328,7 @@ async function resetProgress() {
 	if (!primary || !t) return;
 	const done = series
 		? i18n.detail_reset_episode_text({
-				season: primary.season ?? 1,
-				episode: primary.episode ?? 1,
+				code: episodeCode(primary.season ?? 1, primary.episode ?? 1),
 			})
 		: i18n.card_reset_text({ title: t.title });
 	try {
@@ -359,9 +358,6 @@ const seasonWatched = $derived(
 	seasonEps.length > 0 && seasonEps.every((e) => episodeState(e, lib.watch) === "watched"),
 );
 const arrived = $derived(newEpisodes(lib.feed, id, now));
-
-const two = (n: number) => String(n).padStart(2, "0");
-const epLabel = (n: number) => i18n.detail_episode_number({ n: two(n) });
 
 const languageNamed = (name: string, from: { language: string }[]) => {
 	const hit = from.find((x) => language(x.language) === name);
@@ -426,7 +422,7 @@ const episodes = $derived<Ep[]>(
 		const exact = !!lib.choices[`series:${id}:${season}:${e.number}`];
 		return {
 			key: String(e.id),
-			num: epLabel(e.number),
+			num: episodeNumber(e.number),
 			title: e.title,
 			synopsis: e.overview,
 			runtime: runtime(e.runtime),
@@ -443,13 +439,16 @@ const episodes = $derived<Ep[]>(
 					: state === "unwatched" && isNew
 						? { text: i18n.home_new(), tone: "accent" }
 						: null,
-			playLabel: i18n.library_play_episode({ title: t?.title ?? "", season, episode: e.number }),
+			playLabel: i18n.library_play_episode({
+				title: t?.title ?? "",
+				code: episodeCode(season, e.number),
+			}),
 			markLabel:
 				state === "watched"
-					? i18n.detail_mark_episode_unwatched({ n: two(e.number) })
-					: i18n.detail_mark_episode_watched({ n: two(e.number) }),
+					? i18n.detail_mark_episode_unwatched({ code: episodeNumber(e.number) })
+					: i18n.detail_mark_episode_watched({ code: episodeNumber(e.number) }),
 			langLabel: i18n.detail_lang_label_episode({
-				n: two(e.number),
+				code: episodeNumber(e.number),
 				audio: audioShort(c),
 				subs: subsShort(c),
 			}),
@@ -474,8 +473,8 @@ function markEpisode(key: string) {
 		[episodeTarget({ ...e, season })],
 		!was,
 		was
-			? i18n.detail_episode_marked_unwatched({ n: e.number })
-			: i18n.detail_episode_marked_watched({ n: e.number }),
+			? i18n.detail_episode_marked_unwatched({ code: episodeNumber(e.number) })
+			: i18n.detail_episode_marked_watched({ code: episodeNumber(e.number) }),
 	);
 }
 
@@ -740,7 +739,7 @@ const langTitle = $derived(
 	!shownLang
 		? ""
 		: shownLang.ep !== null
-			? i18n.detail_lang_title_episode({ n: two(shownLang.ep) })
+			? i18n.detail_lang_title_episode({ code: episodeNumber(shownLang.ep) })
 			: shownLang.scope === "season"
 				? i18n.detail_lang_title_season({ n: season })
 				: i18n.detail_lang_title(),
@@ -751,7 +750,7 @@ const langHint = $derived(
 		: !series
 			? i18n.detail_lang_hint_movie()
 			: shownLang.ep !== null
-				? i18n.detail_lang_hint_episode({ n: two(shownLang.ep) })
+				? i18n.detail_lang_hint_episode({ code: episodeNumber(shownLang.ep) })
 				: shownLang.scope === "season"
 					? i18n.detail_lang_hint_season({ n: season })
 					: i18n.detail_lang_hint_series(),

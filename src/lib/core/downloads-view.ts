@@ -6,6 +6,7 @@ import {
 	sizeText,
 	subBytes,
 } from "#lib/core/download-size.ts";
+import { episodeCode, episodeNumber } from "#lib/core/episode-code.ts";
 import type { Choice } from "#lib/core/playback/choice.ts";
 import type { AudioTrack, SubTrack, Tracks } from "#lib/core/playback/port.ts";
 import { audioIn, isOriginal, language, originalAudio } from "#lib/core/playback/rules.ts";
@@ -100,7 +101,9 @@ export function rateText(rate: number, left: number, w: Words) {
 
 const isEpisode = (e: DownloadEntry) => e.meta.kind === "series";
 const fullTitle = (e: DownloadEntry) =>
-	isEpisode(e) ? `${e.meta.title} · S${e.meta.season} E${e.meta.episode}` : e.meta.title;
+	isEpisode(e)
+		? `${e.meta.title} · ${episodeCode(e.meta.season ?? 0, e.meta.episode ?? 0)}`
+		: e.meta.title;
 
 export type ActiveRow = {
 	key: string;
@@ -206,7 +209,7 @@ function card(e: DownloadEntry, w: Words, watch: Watch[]): Card {
 	return {
 		key: e.key,
 		head: isEpisode(e)
-			? `E${e.meta.episode}${e.meta.episode_title ? ` · ${e.meta.episode_title}` : ""}`
+			? `${episodeNumber(e.meta.episode ?? 0)}${e.meta.episode_title ? ` · ${e.meta.episode_title}` : ""}`
 			: e.meta.title,
 		line: isEpisode(e)
 			? w.runtime(e.meta.runtime)

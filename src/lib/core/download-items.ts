@@ -1,5 +1,6 @@
 import type { AskItem } from "#lib/core/download-ask.svelte.ts";
 import { keyOf } from "#lib/core/downloads-view.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import type { Episode, Title, Watch } from "#lib/core/types.ts";
 
 type Ep = Episode & { season: number };
@@ -8,7 +9,7 @@ const seen = (watch: Watch[], mediaId: string) =>
 	!!watch.find((w) => w.media_id === mediaId)?.watched;
 
 export const episodeLabel = (t: Title, season: number, number: number) =>
-	`${t.title} S${season} E${number}`;
+	`${t.title} ${episodeCode(season, number)}`;
 
 export const movieKey = (t: Title) => keyOf("movies", t.id);
 export const episodeKey = (t: Title, e: Ep) => keyOf("series", t.id, e.season, e.number);

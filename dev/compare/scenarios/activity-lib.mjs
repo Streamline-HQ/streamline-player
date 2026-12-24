@@ -72,7 +72,7 @@ export async function feed(ctx, side, { noDownloads = false } = {}) {
   expect("days", out.groups.map((g) => g.day), ["Today", "Yesterday", "This week"]);
   expect("sizes", out.groups.map((g) => g.rows.length), noDownloads ? [3, 4, 3] : [4, 4, 3]);
   const first = out.groups[0].rows[0];
-  expect("first row", [first.head, first.name, first.text, first.poster, first.badge, first.dot], ["2 new episodes", "Severance", "S2 · E8–E9 are ready to watch", true, true, true]);
+  expect("first row", [first.head, first.name, first.text, first.poster, first.badge, first.dot], ["2 new episodes", "Severance", "S02E08–E09 are ready to watch", true, true, true]);
   expect("dots", out.groups.flatMap((g) => g.rows).filter((r) => r.dot).length, unreadCount);
   const device = out.groups[1].rows.find((r) => r.head === "New device signed in");
   expect("device", [device.poster, device.sys, device.text], [false, true, "iPhone 16 Pro · Lyon, France"]);

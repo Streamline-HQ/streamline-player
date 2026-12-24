@@ -37,14 +37,14 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const words: Words = {
 	groups: { today: "Today", yesterday: "Yesterday", week: "This week", earlier: "Earlier" },
 	newEpisodes: (n) => (n === 1 ? "New episode" : `${n} new episodes`),
-	episodesReady: (s, list, n) => `S${s} · ${list} ${n === 1 ? "is" : "are"} ready to watch`,
+	episodesReady: (list, n) => `${list} ${n === 1 ? "is" : "are"} ready to watch`,
 	seasonAdded: (s) => `Season ${s} added`,
 	episodeCount: (n) => plural(n, "1 episode", `${n} episodes`),
 	movieAdded: "Added to Movies",
 	upgraded: (k) => (k ? "Upgraded to 4K" : "Upgraded to 1080p"),
 	replaced: (p, q) => `Replaced the ${p} copy with ${q}`,
 	downloadFinished: "Download finished",
-	downloadedEpisode: (s, e) => `S${s} · E${e} is on this device`,
+	downloadedEpisode: (code) => `${code} is on this device`,
 	downloadedMovie: "On this device",
 	deviceSignedIn: "New device signed in",
 	serverUpdated: "Server updated",
@@ -148,7 +148,7 @@ const row = (e: ActivityEvent, f = find) => rowOf(e, f, now, "en", words);
 const r1 = row(a1);
 eq(r1.head, "2 new episodes");
 eq(r1.name, "Severance");
-eq(r1.text, "S2 · E8–E9 are ready to watch");
+eq(r1.text, "S02E08–E09 are ready to watch");
 eq(r1.badge, "plus");
 eq(r1.badgeTone, "accent");
 same(r1.open, { to: "detail", kind: "series", id: 1, season: 2 });
@@ -168,7 +168,7 @@ eq(r6.text, "10 episodes");
 eq(r6.open?.to === "detail" && r6.open.season, undefined);
 const r2 = row(a2);
 eq(r2.head, "Download finished");
-eq(r2.text, "S1 · E10 is on this device");
+eq(r2.text, "S01E10 is on this device");
 eq(r2.open?.to, "downloads");
 eq(r2.badge, "arrow-down-to-line");
 eq(r2.badgeTone, "available");
@@ -195,8 +195,8 @@ eq(r11.icon, "refresh-cw");
 
 const one = row({ ...a1, episodes: [8] });
 eq(one.head, "New episode");
-eq(one.text, "S2 · E8 is ready to watch");
-eq(row({ ...a1, episodes: [8, 10] }).text, "S2 · E8, E10 are ready to watch");
+eq(one.text, "S02E08 is ready to watch");
+eq(row({ ...a1, episodes: [8, 10] }).text, "S02E08, E10 are ready to watch");
 
 const gone = row(a1, () => undefined);
 eq(gone.poster, null);
@@ -205,7 +205,7 @@ eq(gone.icon, "bell");
 eq(gone.badge, null);
 eq(gone.open, null);
 eq(gone.head, "2 new episodes");
-eq(gone.text, "S2 · E8–E9 are ready to watch");
+eq(gone.text, "S02E08–E09 are ready to watch");
 
 const view = (events: ActivityEvent[], f: Parameters<typeof feedView>[1]) =>
 	feedView(events, f, find, now, "en", words);

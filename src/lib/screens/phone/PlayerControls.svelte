@@ -15,6 +15,7 @@ import {
 } from "@lucide/svelte";
 import { onMount } from "svelte";
 import { fade } from "svelte/transition";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { account } from "#lib/core/me.svelte.ts";
 import { rememberedThroughput } from "#lib/core/playback/auto.ts";
 import { modeName, resBadge, subInfo } from "#lib/core/playback/names.ts";
@@ -832,10 +833,7 @@ const labels = $derived({
 				next={view.next}
 				eyebrow={view.season
 					? i18n.player_finished_episode({
-							episode: i18n.common_episode_code({
-								season: view.season,
-								episode: view.episode ?? 0,
-							}),
+							episode: episodeCode(view.season, view.episode ?? 0),
 						})
 					: i18n.player_finished()}
 				title={launch.item.titleName}
