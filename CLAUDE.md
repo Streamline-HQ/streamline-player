@@ -65,6 +65,8 @@ devshell (direnv), or `nix develop .#android` for the Android ones.
   … (`desktop:appimage` refuses to run on NixOS)
 - `task check` — everything CI runs: `fmt:check`, `lint` (clippy `-D warnings`,
   biome with warnings as errors, ruff, statix and deadnix, svelte-check), `test`; `task fmt` writes the formatting (treefmt, configured in `flake.nix`)
+- `task icons` — regenerate every app icon (desktop, Android, web) from
+  `src-tauri/app-icon*.svg` and `static/icons/favicon.svg`; never edit a PNG
 - `task release LINE=<line> VERSION=x.y.z` — cut a release on one of six
   independent lines (`engine`, `web`, `desktop`, `android`, `chart-engine`,
   `chart-web`): version file + git-cliff changelog, commit, tag

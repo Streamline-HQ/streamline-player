@@ -28,7 +28,7 @@ import { activityWords } from "#lib/ui/activity-words.ts";
 import Button from "#lib/ui/Button.svelte";
 import EmptyState from "#lib/ui/EmptyState.svelte";
 import Icon from "#lib/ui/Icon.svelte";
-import Mark from "#lib/ui/Mark.svelte";
+import MarkGlyph from "#lib/ui/MarkGlyph.svelte";
 import { goto } from "#lib/ui/nav.ts";
 import PosterCard from "#lib/ui/PosterCard.svelte";
 import ResumeCard from "#lib/ui/ResumeCard.svelte";
@@ -301,7 +301,7 @@ $effect(() => {
 		<div class="pin">
 			<div class="top" class:scrolled>
 				<div class="brand">
-					<Mark size={28} ring={false} />
+					<MarkGlyph size={26} />
 					<span>streamline</span>
 				</div>
 				<div class="actions">
@@ -528,16 +528,24 @@ $effect(() => {
 	inset: 0;
 }
 
+/* The first gradient holds the accent mark of the header at 3:1 over a white picture. */
 .scrim {
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(
-		0deg,
-		var(--bg-deep) 0%,
-		color-mix(in srgb, var(--bg-deep) 75%, transparent) 30%,
-		color-mix(in srgb, var(--bg-deep) 10%, transparent) 62%,
-		color-mix(in srgb, var(--bg-deep) 55%, transparent) 100%
-	);
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in srgb, var(--bg-deep) 72%, transparent) 0,
+			color-mix(in srgb, var(--bg-deep) 60%, transparent) calc(env(safe-area-inset-top) + 40px),
+			transparent calc(env(safe-area-inset-top) + 132px)
+		),
+		linear-gradient(
+			0deg,
+			var(--bg-deep) 0%,
+			color-mix(in srgb, var(--bg-deep) 75%, transparent) 30%,
+			color-mix(in srgb, var(--bg-deep) 10%, transparent) 62%,
+			color-mix(in srgb, var(--bg-deep) 55%, transparent) 100%
+		);
 }
 
 .pin {
