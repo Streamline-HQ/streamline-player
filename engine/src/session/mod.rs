@@ -84,6 +84,8 @@ pub enum DecisionOut {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DecisionsResponse {
+    /// The file's own runtime in seconds, which a catalogue's rounds or gets wrong.
+    pub duration: f64,
     pub bit_rate: u64,
     /// The video's own rate, which a transcode is sized from; 0 when the file does not say.
     pub video_bit_rate: u64,
@@ -505,6 +507,7 @@ impl Sessions {
             )
             .collect();
         Ok(DecisionsResponse {
+            duration: analysis.duration,
             bit_rate: analysis.bit_rate,
             video_bit_rate: analysis.video.first().map_or(0, |v| v.bit_rate),
             transcode_codec: transcode_codec(&r.capabilities, &hw.encoders).map(|(c, _)| c.name()),

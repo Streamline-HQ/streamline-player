@@ -1,4 +1,5 @@
 import {
+	audioLabel,
 	audioName,
 	audioOutName,
 	digits,
@@ -64,7 +65,7 @@ export function panelWords(playerName: string): Words {
 			server: i18n.player_stat_server(),
 		},
 		language: languageLabel,
-		originalLanguage: (code) => i18n.player_audio_original({ language: languageLabel(code) }),
+		audioLabel,
 		times,
 		mbit: (value) => i18n.player_mbit({ value }),
 		rate,

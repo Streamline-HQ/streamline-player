@@ -27,6 +27,8 @@ export type PlayerEvent =
 
 /** What each option would do; `video_bit_rate` is the video's own rate, 0 or absent when unknown. */
 export type Decisions = {
+	/** The file's own runtime in seconds, where the engine says. */
+	duration?: number;
 	bit_rate: number;
 	video_bit_rate?: number;
 	/** The codec a video transcode would come out in, where the engine says. */
@@ -75,6 +77,10 @@ export type AudioTrack = {
 	channels: number;
 	language: string;
 	default: boolean;
+	/** Bit/s of this track, 0 or absent when unknown. */
+	bit_rate?: number;
+	/** A narrator describes the picture over the soundtrack; absent from an engine that does not say. */
+	audio_description?: boolean;
 };
 export type SubTrack = {
 	index: number;
@@ -82,6 +88,8 @@ export type SubTrack = {
 	language: string;
 	forced: boolean;
 	sdh: boolean;
+	/** Bit/s of this track, 0 or absent when unknown. */
+	bit_rate?: number;
 	files: Record<string, string>;
 };
 export type Tracks = {

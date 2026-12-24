@@ -1,4 +1,5 @@
 import type { AudioTrack, Session, SubKind, SubTrack, Tracks } from "#lib/core/playback/port.ts";
+import { isOriginal } from "#lib/core/playback/rules.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 
@@ -83,6 +84,15 @@ export const subName = (t: SubTrack) =>
 export const channelLayout = (n: number) => (n >= 3 ? `${n - 1}.1` : `${n}.0`);
 export const audioName = (t: AudioTrack) =>
 	`${CODEC_NAMES[t.codec] ?? t.codec} ${channelLayout(t.channels)}`;
+export const describedLabel = (code: string) =>
+	i18n.player_audio_described({ language: languageLabel(code) });
+/** A track's name in a list of them: its language, and what sets it apart. */
+export const audioLabel = (t: AudioTrack, list: AudioTrack[]) =>
+	t.audio_description
+		? describedLabel(t.language)
+		: isOriginal(t, list)
+			? i18n.player_audio_original({ language: languageLabel(t.language) })
+			: languageLabel(t.language);
 export const audioOutName = (s: { audio: Session["audio"] }) =>
 	`${CODEC_NAMES[s.audio.codec] ?? s.audio.codec} ${channelLayout(s.audio.channels)}`;
 

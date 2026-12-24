@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const ANALYSIS_VERSION: u32 = 5;
+pub const ANALYSIS_VERSION: u32 = 6;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnalysisError {
@@ -141,6 +141,9 @@ pub struct AudioStream {
     /// do not, or when the streams' rates describe another file.
     #[serde(default)]
     pub bit_rate: u64,
+    /// A narrator describes the picture over the soundtrack, for viewers who cannot see it.
+    #[serde(default)]
+    pub audio_description: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -159,6 +162,9 @@ pub struct SubtitleStream {
     pub forced: bool,
     #[serde(default)]
     pub sdh: bool,
+    /// Bit/s of this track, under the same rules as `AudioStream::bit_rate`.
+    #[serde(default)]
+    pub bit_rate: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -251,6 +257,27 @@ fn is_sdh(stream: &Value, title: &str) -> bool {
             .to_lowercase()
             .split(|c: char| !c.is_alphanumeric() && c != '_')
             .any(|w| w == "sdh" || w == "cc")
+}
+
+/// Neither sign is enough alone: files flag the track and leave the title bare, or the reverse.
+/// "AD" counts only in capitals, since a track title can carry the film's own ("Ad Astra").
+fn is_audio_description(stream: &Value, title: &str) -> bool {
+    if flag(stream, "visual_impaired") {
+        return true;
+    }
+    let words: Vec<&str> = title
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+    let describes = |w: &str| w.starts_with("descri") || w.starts_with("deskri");
+    words.contains(&"AD")
+        || lower
+            .iter()
+            .any(|w| w.starts_with("descriptive") || w.strip_prefix("audio").is_some_and(describes))
+        || lower
+            .windows(2)
+            .any(|w| w[0] == "audio" && describes(&w[1]))
 }
 
 fn container(format_name: &str) -> String {
@@ -396,6 +423,7 @@ pub fn parse(
                 forced: flag(s, "forced"),
                 start_time: num(&s["start_time"]).unwrap_or(0.0),
                 bit_rate: stream_rate(s).unwrap_or(0),
+                audio_description: is_audio_description(s, &title),
                 title,
             }),
             Some("subtitle") => a.subtitles.push(SubtitleStream {
@@ -405,6 +433,7 @@ pub fn parse(
                 default: flag(s, "default"),
                 forced: flag(s, "forced"),
                 sdh: is_sdh(s, &title),
+                bit_rate: stream_rate(s).unwrap_or(0),
                 title,
             }),
             Some("attachment") => a.attachments.push(Attachment {
@@ -423,6 +452,9 @@ pub fn parse(
             v.bit_rate = 0;
         }
         for s in &mut a.audio {
+            s.bit_rate = 0;
+        }
+        for s in &mut a.subtitles {
             s.bit_rate = 0;
         }
     } else if let [v] = a.video.as_mut_slice()
@@ -874,8 +906,8 @@ mod tests {
 
     #[test]
     fn analysis_ignores_unknown_field() {
-        let a: Analysis = serde_json::from_str(r#"{"version": 5, "foo": 1, "video": []}"#).unwrap();
-        assert_eq!(a.version, 5);
+        let a: Analysis = serde_json::from_str(r#"{"version": 6, "foo": 1, "video": []}"#).unwrap();
+        assert_eq!(a.version, 6);
         assert!(is_current(&a));
         assert!(!is_current(&Analysis::default()));
     }
@@ -1045,6 +1077,48 @@ mod tests {
         let v = &fixture("mpeg2_interlaced").video[0];
         assert_ne!(v.field_order, "progressive");
         assert!(!v.field_order.is_empty());
+    }
+
+    #[test]
+    fn audio_description_from_title_or_disposition() {
+        let flagged = |on: u8| serde_json::json!({"disposition": {"visual_impaired": on}});
+        assert!(is_audio_description(&flagged(1), "French"));
+        for title in [
+            "AD",
+            "French (France) (AD)",
+            "French Audio-Description - E-AC-3 2.0 @ 384 kb/s",
+            "AudioDescription Surround 5.1",
+            "Audiodescripción",
+            "Deutsch Audiodeskription",
+            "English Descriptive Audio",
+        ] {
+            assert!(is_audio_description(&flagged(0), title), "{title}");
+        }
+        for title in [
+            "",
+            "French (France)",
+            "Ad Astra commentary",
+            "Audio 5.1",
+            "ADR mix",
+        ] {
+            assert!(!is_audio_description(&flagged(0), title), "{title}");
+        }
+    }
+
+    #[test]
+    fn a_subtitle_track_carries_its_rate() {
+        let rate = |container: &str| {
+            let probe = serde_json::json!({
+                "format": { "duration": "10", "bit_rate": container, "format_name": "matroska,webm" },
+                "streams": [
+                    { "index": 0, "codec_type": "video", "codec_name": "hevc", "tags": { "BPS": "2200000" } },
+                    { "index": 1, "codec_type": "subtitle", "codec_name": "subrip", "tags": { "BPS": "81" } }
+                ]
+            });
+            parse(&probe, &Value::Null, "").unwrap().subtitles[0].bit_rate
+        };
+        assert_eq!(rate("2300000"), 81);
+        assert_eq!(rate("300000"), 0);
     }
 
     #[test]

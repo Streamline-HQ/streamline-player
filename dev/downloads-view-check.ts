@@ -6,6 +6,7 @@ import {
 	converts,
 	estimate,
 	qualityRate,
+	savesNothing,
 	sizeText,
 	videoRate,
 } from "../src/lib/core/download-size.ts";
@@ -90,7 +91,9 @@ const w: Words = {
 	noteOriginal: (v) => `The file as it is on the server: ${v}. Nothing is converted.`,
 	noteConverted: (q, many) =>
 		`The server converts ${many ? "them" : "it"} to ${q} first, so the download takes longer to start.`,
+	noteNoSmaller: (q) => `${q} is no smaller`,
 	originalSuffix: " · original",
+	described: (code) => `${language(code)} (audio description)`,
 	cantShow: "can’t be shown here",
 };
 
@@ -410,6 +413,22 @@ eq(audioRate("dts", 6), 3_400_000);
 eq(audioRate("eac3", 6), 640_000);
 eq(audioRate("ac3", 6), 640_000);
 eq(audioRate("aac", 2), 192_000);
+// The file's own rate, where it gives one, is the track's size: not its codec's usual one.
+const ownRate = (bit_rate: number) =>
+	must(
+		estimate({
+			quality: "original",
+			videoRate: 0,
+			minutes: 60,
+			audio: [{ ...must(audio[1]), bit_rate }],
+			picked: [],
+			subs: [],
+			pickedSubs: [],
+		}).audio[0],
+	);
+eq(ownRate(224_000), (224_000 * 3600) / 8);
+eq(ownRate(0), (640_000 * 3600) / 8);
+eq(videoRate({ file: 3e6, video: 0 }, [{ ...must(audio[1]), bit_rate: 224_000 }]), 3e6 - 224_000);
 eq(converts("truehd", "original"), false);
 eq(converts("truehd", "1080p"), true);
 eq(converts("eac3", "720p"), false);
@@ -454,6 +473,12 @@ const bare = estimate({ ...base, quality: "1080p", picked: [] });
 eq(bare.total, bare.video);
 const withSubs = estimate({ ...base, quality: "1080p", picked: [], subs, pickedSubs: [4, 5] });
 eq(withSubs.total, withSubs.video + 60e3 + 30e6);
+const tagged = [{ ...must(subs[0]), bit_rate: 80 }];
+const season = { ...base, quality: "1080p" as const, picked: [], minutes: 100, files: 2 };
+eq(must(estimate({ ...season, subs: tagged }).subs[0]), (80 * 6000) / 8);
+eq(must(estimate({ ...season, subs }).subs[0]), 2 * 60e3);
+ok(savesNothing(92, 100));
+ok(!savesNothing(80, 100));
 eq(sizeText(1.84e9), "1.8 GB");
 eq(sizeText(6.4e8), "640 MB");
 eq(sizeText(60000), "60 KB");
@@ -491,6 +516,55 @@ eq(must(pv({ subs: [5] }, (t) => t.index !== 5).subs[0]).disabled, false);
 eq(pv({ audio: [] }).canDownload, false);
 eq(pv({}).canDownload, true);
 eq(pv({}).title, "Download Dune");
+
+// The two episodes of issue #31, both 960 lines tall: no quality makes them smaller, and the note says so.
+for (const [rate, own] of [
+	[1.16e6, 640_000],
+	[2.2e6, 384_000],
+] as const)
+	for (const quality of ["1080p", "720p"] as const) {
+		const lean: Tracks = {
+			...tracks,
+			video: { codec: "hevc", width: 1920, height: 960 },
+			audio: [{ ...must(audio[1]), bit_rate: own }],
+			subtitles: [],
+		};
+		const note = (guessed: boolean) =>
+			pickView(
+				{ label: "E", count: 1, quality, audio: [2], subs: [], remember: false },
+				lean,
+				{ rate, codec: "hevc", guessed },
+				57,
+				() => true,
+				w,
+			).qNote;
+		eq(note(false), `${quality} is no smaller`);
+		// Sizes drawn from a guess prove nothing.
+		ok(note(true).startsWith("The server converts it"));
+	}
+
+// An audio description is named, never the original, and picked only when there is nothing else.
+{
+	const ad = { ...must(audio[1]), index: 0, audio_description: true, default: true };
+	const main = { ...must(audio[1]), index: 7 };
+	const described = { ...tracks, audio: [ad, main] };
+	const rows = pickView(
+		{ label: "E", count: 1, quality: "original", audio: [7], subs: [], remember: false },
+		described,
+		{ rate: 2e6, codec: "" },
+		57,
+		() => true,
+		w,
+	).audio;
+	same(
+		rows.map((r) => r.label),
+		["French (audio description)", "French · original"],
+	);
+	const only = { audio: "French", subs: "off" };
+	same(pickDefaults(described, only).audio, [7]);
+	same(pickDefaults({ ...tracks, audio: [must(audio[0]), ad] }, only).audio, [0, 1]);
+	same(pickDefaults({ ...tracks, audio: [ad] }, only).audio, [0]);
+}
 
 same(
 	pickDefaults(tracks, { audio: "English", subs: "forced" }, () => true),

@@ -1,6 +1,12 @@
 // node dev/playback-check.ts
 import { strictEqual as eq, deepStrictEqual as same } from "node:assert";
-import { autoForcedSub, cueAt, initialAudio, parseCues } from "../src/lib/core/playback/rules.ts";
+import {
+	autoForcedSub,
+	cueAt,
+	initialAudio,
+	originalAudio,
+	parseCues,
+} from "../src/lib/core/playback/rules.ts";
 
 const srt =
 	"1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i>\r\n\r\n2\n00:00:02,000 --> 00:00:04,000 X:1\nthere\n";
@@ -37,6 +43,18 @@ eq(
 	}),
 	jpn,
 );
+
+// An audio description never plays by accident, whatever its place or its default flag.
+const fre = { index: 3, codec: "eac3", channels: 6, language: "fre", default: false };
+const freAd = { ...fre, index: 2, default: true, audio_description: true };
+const plain = { anime: false, animeRule: false, audioLang: "French" };
+eq(originalAudio([freAd, fre]), fre);
+eq(originalAudio([freAd]), freAd);
+eq(originalAudio([]), undefined);
+eq(initialAudio([freAd, fre], plain), fre);
+eq(initialAudio([freAd, eng], plain), undefined);
+eq(initialAudio([freAd, eng], { ...plain, chosen: "French" }), freAd);
+eq(initialAudio([freAd, fre], { ...plain, chosen: "French" }), fre);
 
 const sub = (index: number, language: string, forced = false, sdh = false) => ({
 	index,

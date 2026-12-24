@@ -464,7 +464,13 @@ fn pick_audio<'a>(a: &'a Analysis, p: &SessionParams) -> Result<Option<&'a Audio
             .map(Some)
             .ok_or_else(|| ApiError::invalid_request(format!("no audio stream {i}")));
     }
-    Ok(a.audio.iter().find(|s| s.default).or(a.audio.first()))
+    // An audio description plays only when asked for, or when the file has nothing else.
+    let spoken = || a.audio.iter().filter(|s| !s.audio_description);
+    Ok(spoken()
+        .find(|s| s.default)
+        .or_else(|| spoken().next())
+        .or_else(|| a.audio.iter().find(|s| s.default))
+        .or(a.audio.first()))
 }
 
 /// The codec a transcode for this client comes out in, with what the client says of it: the first
@@ -1330,6 +1336,39 @@ mod tests {
         let c = caps(vec![vcap("h264", &[])], &[], &["ac3"], &["mkv"]);
         let e = decide(&c, &a, &SessionParams::default(), &ALL).unwrap_err();
         assert_eq!(e.code, "no_video_stream");
+    }
+
+    #[test]
+    fn an_audio_description_is_never_the_default_pick() {
+        let track = |index: u32, default: bool, audio_description: bool| AudioStream {
+            index,
+            default,
+            audio_description,
+            ..Default::default()
+        };
+        let picked = |audio: Vec<AudioStream>, wanted: Option<u32>| {
+            let a = Analysis {
+                audio,
+                ..Default::default()
+            };
+            let p = SessionParams {
+                audio_index: wanted,
+                ..Default::default()
+            };
+            pick_audio(&a, &p).unwrap().map(|s| s.index)
+        };
+        let ad = || track(1, true, true);
+        assert_eq!(picked(vec![ad(), track(2, false, false)], None), Some(2));
+        assert_eq!(
+            picked(
+                vec![ad(), track(2, false, false), track(3, true, false)],
+                None
+            ),
+            Some(3)
+        );
+        assert_eq!(picked(vec![ad(), track(2, false, false)], Some(1)), Some(1));
+        assert_eq!(picked(vec![ad()], None), Some(1));
+        assert_eq!(picked(vec![], None), None);
     }
 
     #[test]

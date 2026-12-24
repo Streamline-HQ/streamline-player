@@ -45,6 +45,7 @@ import {
 	cueAt,
 	DEFAULT_SIZE_PX,
 	initialAudio,
+	originalAudio,
 	language,
 	parseCues,
 	SIZE_PX,
@@ -202,8 +203,7 @@ export class Playback {
 	);
 	readonly selectedAudio = $derived(
 		this.tracks?.audio.find((t) => t.index === this.audioPick) ??
-			this.tracks?.audio.find((t) => t.default) ??
-			this.tracks?.audio[0] ??
+			originalAudio(this.tracks?.audio ?? []) ??
 			null,
 	);
 
@@ -444,7 +444,7 @@ export class Playback {
 		) {
 			const t = this.tracks?.audio.find((x) => {
 				const d = this.preview?.audio[x.index];
-				return d && !d.error && !d.needs_slot;
+				return !x.audio_description && d && !d.error && !d.needs_slot;
 			});
 			if (t) {
 				const name = `${languageLabel(t.language)} · ${audioName(t)}`;

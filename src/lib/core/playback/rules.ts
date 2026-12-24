@@ -45,6 +45,19 @@ export function language(code: string) {
 
 export const isAnime = (genres: string[]) => genres.some((g) => /^(anime|animation)$/i.test(g));
 
+const spoken = (list: AudioTrack[]) => list.filter((t) => !t.audio_description);
+
+/** The audio that plays when nothing chooses one, as the engine's `pick_audio`: an audio description only when the file has nothing else. */
+export const originalAudio = (list: AudioTrack[]): AudioTrack | undefined =>
+	spoken(list).find((t) => t.default) ?? spoken(list)[0] ?? list.find((t) => t.default) ?? list[0];
+
+/** Whether the menus call this track the original: the file's first that is not an audio description. */
+export const isOriginal = (t: AudioTrack, list: AudioTrack[]) => t === spoken(list)[0];
+
+/** The track in a language someone asked for by name, its audio description only when there is no other. */
+export const audioIn = (list: AudioTrack[], name: string) =>
+	[...spoken(list), ...list].find((t) => language(t.language) === name);
+
 const animeAudio = (list: AudioTrack[], anime: boolean, animeRule: boolean) =>
 	anime && animeRule ? list.find((t) => language(t.language) === "Japanese") : undefined;
 
@@ -52,13 +65,15 @@ export function initialAudio(
 	list: AudioTrack[],
 	o: { anime: boolean; animeRule: boolean; audioLang: string; chosen?: string },
 ) {
-	const chosen = o.chosen ? list.find((t) => language(t.language) === o.chosen) : undefined;
+	const chosen = o.chosen ? audioIn(list, o.chosen) : undefined;
 	if (chosen) return chosen;
+	// A device-wide preference is no request for a narrator: with nothing else in it, the original plays.
+	const usable = spoken(list);
 	const wanted =
 		o.audioLang === "Original language"
 			? undefined
-			: list.find((t) => language(t.language) === o.audioLang);
-	return animeAudio(list, o.anime, o.animeRule) ?? wanted;
+			: usable.find((t) => language(t.language) === o.audioLang);
+	return animeAudio(usable, o.anime, o.animeRule) ?? wanted;
 }
 
 /**

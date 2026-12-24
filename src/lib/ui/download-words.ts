@@ -3,6 +3,7 @@ import { runtime } from "#lib/core/format.ts";
 import {
 	audioName,
 	clock,
+	describedLabel,
 	languageLabel,
 	originalName,
 	subInfo,
@@ -73,6 +74,8 @@ export const downloadWords = (): Words => ({
 	noteOriginal: (video) => i18n.dl_note_original({ video }),
 	noteConverted: (quality, many) =>
 		many ? i18n.dl_note_converted_many({ quality }) : i18n.dl_note_converted_one({ quality }),
+	noteNoSmaller: (quality) => i18n.dl_note_no_smaller({ quality }),
 	originalSuffix: i18n.dl_original_suffix(),
+	described: describedLabel,
 	cantShow: i18n.dl_cant_show(),
 });

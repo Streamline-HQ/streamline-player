@@ -994,6 +994,11 @@ paths:
                 type: object
                 required: [bit_rate, decisions]
                 properties:
+                  duration:
+                    type: number
+                    description: >-
+                      The file's own runtime in seconds; absent from an engine that does not
+                      report it.
                   bit_rate: { type: integer }
                   video_bit_rate:
                     type: integer
@@ -1825,6 +1830,12 @@ components:
         title: { type: string }
         default: { type: boolean }
         forced: { type: boolean }
+        bit_rate:
+          type: integer
+          description: Bits per second; 0 when the file does not say, absent from an engine that does not report it.
+        audio_description:
+          type: boolean
+          description: A narrator describes the picture over the soundtrack; absent from an engine that does not report it.
     SubtitleTrack:
       type: object
       required: [index, codec, language, forced, sdh, files]
@@ -1836,6 +1847,9 @@ components:
         default: { type: boolean }
         forced: { type: boolean }
         sdh: { type: boolean }
+        bit_rate:
+          type: integer
+          description: Bits per second; 0 when the file does not say, absent from an engine that does not report it.
         files:
           type: object
           description: Subtitle format to the absolute engine URL, carrying `exp` and `sig`; the client fetches it without a credential.

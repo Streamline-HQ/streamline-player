@@ -14,6 +14,7 @@ const {
 	retry,
 	start,
 } = await import("../src/lib/core/downloads.svelte.ts");
+const { asking, request } = await import("../src/lib/core/download-ask.svelte.ts");
 const { net, reportUnreachable, watchOnline } = await import("../src/lib/core/online.svelte.ts");
 
 const row = (key: string, state: DownloadEntry["state"]) =>
@@ -150,4 +151,46 @@ eq(handlers.size, 0);
 reportUnreachable();
 await flush();
 eq(asked, 5);
+// The sheet sizes the first file by its own runtime, and the others by the catalogue's when it has one.
+{
+	const item = (key: string, minutes: number) => ({
+		key,
+		mediaId: key,
+		label: key,
+		minutes,
+		watched: false,
+		meta: { kind: "series", title_id: 1, season: 1, episode: 1 } as DownloadEntry["meta"],
+	});
+	const ask = (minutes: number, file: number) => ({
+		downloads: port([]),
+		tracks: async () => ({
+			preparing: false,
+			container: "mkv",
+			video: null,
+			chapters: [],
+			markers: { intro: null, credits: [] },
+			audio: [{ index: 1, codec: "eac3", channels: 6, language: "eng", default: true }],
+			subtitles: [],
+			fonts: [],
+			trickplay: null,
+		}),
+		rates: async () => ({ minutes, file, video: 0, codec: "" }),
+		capabilities: async () => ({}),
+	});
+	const items = [item("a", 52), item("b", 50), item("c", 0)];
+	await request(ask(57, 3e6), items, "Season 1");
+	same(
+		asking.pick?.items.map((it) => it.minutes),
+		[57, 50, 57],
+	);
+	eq(asking.pick?.video.guessed, false);
+	await request(ask(0, 0), items, "Season 1");
+	same(
+		asking.pick?.items.map((it) => it.minutes),
+		[52, 50, 0],
+	);
+	eq(asking.pick?.video.guessed, true);
+	asking.pick = null;
+}
+
 console.log("downloads-store-check: ok");

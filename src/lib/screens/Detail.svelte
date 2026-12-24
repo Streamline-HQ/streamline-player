@@ -54,6 +54,7 @@ import {
 	audioName,
 	audioOutName,
 	codecName,
+	describedLabel,
 	fileMbit,
 	languageLabel,
 	modeName,
@@ -630,7 +631,10 @@ const statusDetail = $derived.by(() => {
 
 const audioTracks = $derived(
 	tracks?.audio.length
-		? tracks.audio.map((a) => `${languageLabel(a.language)} · ${audioName(a)}`)
+		? tracks.audio.map(
+				(a) =>
+					`${a.audio_description ? describedLabel(a.language) : languageLabel(a.language)} · ${audioName(a)}`,
+			)
 		: [[t?.file_summary?.audio, t?.file_summary?.channels].filter(Boolean).join(" ")].filter(
 				Boolean,
 			),

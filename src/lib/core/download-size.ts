@@ -26,13 +26,15 @@ const PIXELS_1080P = 1920 * 1080;
 const IMAGE_SUBS = /pgs|dvd|dvb|vobsub|xsub/i;
 export const isImageSub = (codec: string) => IMAGE_SUBS.test(codec);
 
-/** Bit/s of one audio track as the file carries it: the design's `audioGb`, with EAC3 standing in for Atmos. */
+/** Bit/s of an audio track the file gives no rate for: the design's `audioGb`, with EAC3 standing in for Atmos. */
 export function audioRate(codec: string, _channels: number) {
 	if (/truehd/i.test(codec)) return 4_600_000;
 	if (/dts/i.test(codec)) return 3_400_000;
 	if (/^e?ac-?3$/i.test(codec)) return CONVERTED_RATE;
 	return 192_000;
 }
+
+const trackRate = (t: AudioTrack) => t.bit_rate || audioRate(t.codec, t.channels);
 
 /** Whether the server re-encodes this audio at this quality. */
 export const converts = (codec: string, q: DownloadQuality) =>
@@ -42,17 +44,24 @@ const bytesOver = (rate: number, minutes: number) => (rate * (minutes * 60)) / 8
 
 /** Bytes of one audio track over the runtime, as the download carries it. */
 export const audioBytes = (t: AudioTrack, q: DownloadQuality, minutes: number) =>
-	bytesOver(converts(t.codec, q) ? CONVERTED_RATE : audioRate(t.codec, t.channels), minutes);
+	bytesOver(converts(t.codec, q) ? CONVERTED_RATE : trackRate(t), minutes);
 
-export const subBytes = (s: SubTrack) => (isImageSub(s.codec) ? IMAGE_SUB_BYTES : TEXT_SUB_BYTES);
+/** Bytes of one subtitle over `files` files of `minutes` in all, each at a flat guess when the file gives no rate. */
+export const subBytes = (s: SubTrack, minutes: number, files = 1) =>
+	s.bit_rate
+		? bytesOver(s.bit_rate, minutes)
+		: files * (isImageSub(s.codec) ? IMAGE_SUB_BYTES : TEXT_SUB_BYTES);
+
+/** Whether a download this size is not worth a conversion: within a tenth of the original's. */
+export const savesNothing = (size: number, original: number) => size >= original * 0.9;
 
 /**
  * Bit/s of the file's video: what the engine reports, else the file's rate without its audio
- * tracks at the rates `audioRate` guesses.
+ * tracks, each at its own rate or the one `audioRate` guesses.
  */
 export function videoRate(rates: { file: number; video: number }, audio: AudioTrack[]) {
 	if (rates.video > 0) return rates.video;
-	const own = audio.reduce((n, t) => n + audioRate(t.codec, t.channels), 0);
+	const own = audio.reduce((n, t) => n + trackRate(t), 0);
 	return Math.max(VIDEO_FLOOR, rates.file - own);
 }
 
@@ -87,16 +96,19 @@ export function estimate(i: {
 	picked: number[];
 	subs: SubTrack[];
 	pickedSubs: number[];
+	/** How many files `minutes` covers. */
+	files?: number;
 }) {
 	const video = bytesOver(qualityRate(i.quality, i.videoRate, i.source, i.codec), i.minutes);
 	const audioOf = (t: AudioTrack) => audioBytes(t, i.quality, i.minutes);
+	const subOf = (s: SubTrack) => subBytes(s, i.minutes, i.files);
 	const sum = <T extends { index: number }>(list: T[], on: number[], size: (t: T) => number) =>
 		list.reduce((n, t) => n + (on.includes(t.index) ? size(t) : 0), 0);
 	return {
 		video,
 		audio: i.audio.map(audioOf),
-		subs: i.subs.map(subBytes),
-		total: video + sum(i.audio, i.picked, audioOf) + sum(i.subs, i.pickedSubs, subBytes),
+		subs: i.subs.map(subOf),
+		total: video + sum(i.audio, i.picked, audioOf) + sum(i.subs, i.pickedSubs, subOf),
 	};
 }
 

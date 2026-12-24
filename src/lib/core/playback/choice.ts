@@ -1,5 +1,5 @@
 import type { AudioTrack, SubTrack } from "#lib/core/playback/port.ts";
-import { initialAudio, language } from "#lib/core/playback/rules.ts";
+import { initialAudio, language, originalAudio } from "#lib/core/playback/rules.ts";
 
 /** `audio` is a language's English name; `subs` is "off", "forced" (the track that goes with the audio) or a language's English name. */
 export type Choice = { audio: string; subs: string };
@@ -132,7 +132,7 @@ export function defaultChoice(
 		animeRule: !!o.animeRule,
 		audioLang: o.audioLang,
 	});
-	const original = (audio.find((t) => t.default) ?? audio[0])?.language;
+	const original = originalAudio(audio)?.language;
 	const lang = played?.language ?? original;
 	return {
 		audio: lang ? language(lang) : "",

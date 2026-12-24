@@ -1398,6 +1398,7 @@ async fn decisions_preview_every_option_without_starting_anything() {
         .await;
     assert_eq!(status, StatusCode::OK, "{v}");
     assert!(v["bit_rate"].as_u64().unwrap() > 0, "{v}");
+    assert!(v["duration"].as_f64().unwrap() > 0.0, "{v}");
     let video = v["video_bit_rate"].as_u64().unwrap();
     assert!(video > 0 && video <= v["bit_rate"].as_u64().unwrap(), "{v}");
     assert_eq!(v["transcode_codec"], "h264", "{v}");
