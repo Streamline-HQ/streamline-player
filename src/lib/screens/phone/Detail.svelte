@@ -40,6 +40,13 @@ import type { Tracks } from "#lib/core/playback/port.ts";
 import { prefs } from "#lib/core/prefs.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import { canScan as isAdmin, scanTitle } from "#lib/screens/scan.ts";
+import {
+	episodeMark,
+	episodeTarget,
+	mark,
+	type MarkTarget,
+	seasonMark,
+} from "#lib/screens/watch-marks.ts";
 import type { Decision, Kind, Title } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { askPort } from "#lib/screens/downloads-port.ts";
@@ -245,24 +252,8 @@ function play() {
 	goto(playUrl(kind, id, primary.episodeId, resuming));
 }
 
-type Target = {
-	media: string;
-	ref: { movie_id?: number; series_id?: number; season?: number; episode_id?: number };
-};
-const movieTargets = (): Target[] =>
+const movieTargets = (): MarkTarget[] =>
 	t?.media_files?.[0] ? [{ media: t.media_files[0].id, ref: { movie_id: id } }] : [];
-const episodeTarget = (e: (typeof eps)[number]): Target => ({
-	media: e.media_file_id,
-	ref: { series_id: id, season: e.season, episode_id: e.id },
-});
-
-async function mark(targets: Target[], to: boolean, message: string) {
-	try {
-		await Promise.all(targets.map((x) => setWatched(x.media, to)));
-		for (const x of targets) applyWatch(x.media, to, x.ref);
-		toast(message);
-	} catch {}
-}
 
 async function resetProgress() {
 	if (!primary || !t) return;
@@ -280,7 +271,7 @@ async function resetProgress() {
 
 const toggleWatched = () =>
 	mark(
-		series ? eps.map(episodeTarget) : movieTargets(),
+		series ? eps.map((e) => episodeTarget(id, e.season, e)) : movieTargets(),
 		!watched,
 		series
 			? watched
@@ -329,10 +320,13 @@ const episodes = $derived(
 				title: t?.title ?? "",
 				code: episodeCode(season, e.number),
 			}),
+			mark: episodeMark(id, season, e),
 			dl: dlFor(e),
 		};
 	}),
 );
+
+const wholeSeason = $derived(seasonMark(id, season, seasonEps));
 
 function playEpisode(episode: number) {
 	const e = seasonEps.find((x) => x.id === episode);
@@ -625,6 +619,26 @@ function setSeason(n: number) {
 						</button>
 					{/if}
 				</div>
+				<div class="season-line">
+					<span class="season-note"
+						>{i18n.detail_season_note({
+							count: episodes.length,
+							watched: episodes.filter((e) => e.state === "watched").length,
+						})}</span
+					>
+					<button
+						type="button"
+						class="season-mark"
+						class:done={wholeSeason.watched}
+						aria-label={wholeSeason.label}
+						onclick={wholeSeason.onclick}
+					>
+						<WatchGlyph on={wholeSeason.watched} size={18} stroke={1.8} />
+						{wholeSeason.watched
+							? i18n.detail_phone_season_watched()
+							: i18n.detail_phone_mark_season()}
+					</button>
+				</div>
 				{#each episodes as e (e.id)}
 					<div class="ep">
 						<button
@@ -650,18 +664,29 @@ function setSeason(n: number) {
 								<span class="ep-rt">{e.runtime}</span>
 							</span>
 						</button>
-						{#if e.dl}
-							{@const dl = e.dl}
+						<span class="ep-acts">
 							<button
 								type="button"
-								class="ep-dl"
-								aria-label={dl.look.label}
-								style:color={dlColor(dl.look.tone)}
-								onclick={dl.onclick}
+								class="ep-act ep-mark"
+								class:done={e.mark.watched}
+								aria-label={e.mark.label}
+								onclick={e.mark.onclick}
 							>
-								{@render dlGlyph(dl.look, 20, 15, 21)}
+								<WatchGlyph on={e.mark.watched} size={20} stroke={1.9} />
 							</button>
-						{/if}
+							{#if e.dl}
+								{@const dl = e.dl}
+								<button
+									type="button"
+									class="ep-act"
+									aria-label={dl.look.label}
+									style:color={dlColor(dl.look.tone)}
+									onclick={dl.onclick}
+								>
+									{@render dlGlyph(dl.look, 20, 15, 21)}
+								</button>
+							{/if}
+						</span>
 					</div>
 				{/each}
 			</section>
@@ -1039,10 +1064,50 @@ h1 {
 	font-weight: 600;
 }
 
+.season-line {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: -4px;
+	padding: 0 20px;
+}
+
+.season-note {
+	font: 400 11.5px var(--font-mono);
+	color: var(--fg-subtle);
+	white-space: nowrap;
+}
+
+.season-mark {
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	margin-right: -10px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-md);
+	background: transparent;
+	color: var(--fg-muted);
+	font-size: 13.5px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: color 260ms var(--ease);
+}
+
+.season-mark.done,
+.ep-mark.done {
+	color: var(--status-available);
+}
+
 .ep {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 8px;
 	padding: 8px 20px;
 }
 
@@ -1108,8 +1173,8 @@ h1 {
 
 .ep-title {
 	display: -webkit-box;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
 	font-size: 14px;
@@ -1122,18 +1187,34 @@ h1 {
 	color: var(--fg-subtle);
 }
 
-.ep-dl {
+.ep-acts {
 	flex: none;
+	display: flex;
+	margin-right: -8px;
+}
+
+.ep-act {
+	position: relative;
 	display: grid;
 	place-items: center;
 	width: 44px;
 	height: 44px;
-	margin-right: -8px;
 	padding: 0;
 	border: 0;
 	border-radius: 50%;
 	background: transparent;
 	cursor: pointer;
+}
+
+.ep-mark {
+	color: var(--fg-subtle);
+	transition: color 260ms var(--ease);
+}
+
+@media (max-width: 399px) {
+	.still {
+		width: 108px;
+	}
 }
 
 .rail {

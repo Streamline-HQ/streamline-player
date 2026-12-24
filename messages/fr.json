@@ -1130,6 +1130,8 @@
 	"detail_play_from_start": "Lire depuis le début",
 	"detail_scan_for_changes": "Rechercher des changements",
 	"detail_phone_download": "Télécharger",
+	"detail_phone_mark_season": "Marquer comme vue",
+	"detail_phone_season_watched": "Saison vue",
 	"person_biography": "Biographie",
 	"person_no_biography": "Pas encore de biographie. Streamline la récupère sur TMDB à la prochaine actualisation des métadonnées.",
 	"person_born": "Naissance",
