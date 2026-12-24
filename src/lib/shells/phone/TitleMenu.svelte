@@ -1,32 +1,58 @@
 <script lang="ts">
+import { type TitleItem, useTitleSheet } from "#lib/shells/phone/title-sheet.svelte.ts";
 import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { dismiss } from "#lib/ui/dismiss.ts";
-import Icon, { type IconName } from "#lib/ui/Icon.svelte";
+import Icon from "#lib/ui/Icon.svelte";
 import { presence } from "#lib/ui/presence.svelte.ts";
 
-/** A page title that opens a menu of the page's siblings: the title names the one shown. */
+/**
+ * A page title that opens a menu of the page's siblings: the title names the one shown. The menu is a
+ * bottom sheet on the phone and a dropdown elsewhere. With nothing to switch to, it is a plain title.
+ */
 let {
 	here,
 	title,
 	label,
+	sheetTitle = label,
 	items,
-	width = 300,
 	onpick,
 }: {
 	here: string;
 	title: string;
 	label: string;
-	items: { key: string; icon: IconName; label: string; sub: string; badge?: number }[];
-	width?: number;
+	sheetTitle?: string;
+	items: TitleItem[];
 	onpick: (key: string) => void;
 } = $props();
 
+const sheet = useTitleSheet();
+const switches = $derived(items.length > 1);
+let trigger = $state<HTMLElement>();
 let open = $state(false);
-const menu = presence(() => open, 150);
+const menu = presence(() => open && !sheet, 150);
+// The sheet answers Back itself.
 closeOnBack(
-	() => open,
+	() => open && !sheet,
 	() => (open = false),
 );
+
+$effect(() => {
+	if (!sheet || !open || !switches) return;
+	sheet.spec = {
+		title: sheetTitle,
+		here,
+		items,
+		trigger,
+		onpick: pick,
+		onclose: () => (open = false),
+	};
+	return () => {
+		sheet.spec = null;
+	};
+});
+$effect(() => {
+	if (!switches) open = false;
+});
 
 function pick(key: string) {
 	open = false;
@@ -34,13 +60,14 @@ function pick(key: string) {
 }
 </script>
 
-<div class="scope" use:dismiss={() => (open = false)}>
+{#snippet button(popup: "dialog" | "menu")}
 	<h1>
 		<button
+			bind:this={trigger}
 			type="button"
 			class="title"
 			class:open
-			aria-haspopup="menu"
+			aria-haspopup={popup}
 			aria-expanded={open}
 			onclick={() => (open = !open)}
 		>
@@ -48,38 +75,42 @@ function pick(key: string) {
 			<span class="chev"><Icon name="chevron-down" size={18} stroke={2} /></span>
 		</button>
 	</h1>
-	{#if menu.mounted}
-		<div
-			class="menu"
-			class:shown={menu.shown && open}
-			role="menu"
-			aria-label={label}
-			style:width="{width}px"
-		>
-			{#each items as o (o.key)}
-				<button
-					type="button"
-					role="menuitemradio"
-					aria-checked={o.key === here}
-					class:on={o.key === here}
-					onclick={() => pick(o.key)}
-				>
-					<span class="ico"><Icon name={o.icon} size={16} stroke={1.75} /></span>
-					<span class="text">
-						<span class="label">{o.label}</span>
-						<span class="sub">{o.sub}</span>
-					</span>
-					{#if o.badge}
-						<span class="badge">{o.badge}</span>
-					{/if}
-					<span class="check" class:on={o.key === here}
-						><Icon name="tick" size={14} stroke={2.5} /></span
+{/snippet}
+
+{#if !switches}
+	<div class="scope"><h1>{title}</h1></div>
+{:else if sheet}
+	<div class="scope">{@render button("dialog")}</div>
+{:else}
+	<div class="scope" use:dismiss={() => (open = false)}>
+		{@render button("menu")}
+		{#if menu.mounted}
+			<div class="menu" class:shown={menu.shown && open} role="menu" aria-label={label}>
+				{#each items as o (o.key)}
+					<button
+						type="button"
+						role="menuitemradio"
+						aria-checked={o.key === here}
+						class:on={o.key === here}
+						onclick={() => pick(o.key)}
 					>
-				</button>
-			{/each}
-		</div>
-	{/if}
-</div>
+						<span class="ico"><Icon name={o.icon} size={16} stroke={1.75} /></span>
+						<span class="text">
+							<span class="label">{o.label}</span>
+							<span class="sub">{o.sub}</span>
+						</span>
+						{#if o.badge}
+							<span class="badge">{o.badge}</span>
+						{/if}
+						<span class="check" class:on={o.key === here}
+							><Icon name="tick" size={14} stroke={2.5} /></span
+						>
+					</button>
+				{/each}
+			</div>
+		{/if}
+	</div>
+{/if}
 
 <style>
 .scope {
@@ -130,6 +161,7 @@ h1 {
 	left: -8px;
 	top: calc(100% + 8px);
 	z-index: 30;
+	width: 300px;
 	max-width: calc(100vw - 32px);
 	box-sizing: border-box;
 	padding: 6px;

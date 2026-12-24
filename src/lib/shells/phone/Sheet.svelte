@@ -116,7 +116,8 @@ closeOnBack(
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 16px 20px 8px;
+	gap: 12px;
+	padding: 20px 20px 8px;
 }
 
 h2 {

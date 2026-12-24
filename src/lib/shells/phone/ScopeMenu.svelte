@@ -12,6 +12,7 @@ let { here, title, host }: { here: "settings" | "admin"; title: string; host: st
 	{here}
 	{title}
 	label={i18n.settings_scope_label()}
+	sheetTitle={i18n.settings_title()}
 	items={[
 		{
 			key: "settings",

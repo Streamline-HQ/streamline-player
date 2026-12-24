@@ -39,6 +39,8 @@ import { downloadsPort } from "#lib/screens/downloads-port.ts";
 import Sheet from "#lib/shells/phone/Sheet.svelte";
 import TabBar from "#lib/shells/phone/TabBar.svelte";
 import { currentTab, hidesTabs, type PhoneTab, TAB_PATHS } from "#lib/shells/phone/tabs.ts";
+import { provideTitleSheet } from "#lib/shells/phone/title-sheet.svelte.ts";
+import TitleSheet from "#lib/shells/phone/TitleSheet.svelte";
 import AskDialog from "#lib/ui/AskDialog.svelte";
 import CountdownToast from "#lib/ui/CountdownToast.svelte";
 import DesktopToast from "#lib/ui/DesktopToast.svelte";
@@ -80,6 +82,7 @@ const BAND_FADE_PX = 56;
 let { children }: { children: Snippet } = $props();
 
 provideDialogSurface(Sheet);
+const titleSheet = provideTitleSheet();
 
 let content = $state<HTMLElement>();
 let scrolledBy = $state(0);
@@ -369,6 +372,7 @@ const showUpdate = $derived(
 >
 	<div
 		class="layer"
+		inert={!!titleSheet.spec}
 		style:--hole-x="{hole?.x ?? 0}px"
 		style:--hole-y="{hole?.y ?? 0}px"
 		style:--hole-w="{hole?.width ?? 0}px"
@@ -400,7 +404,7 @@ const showUpdate = $derived(
 	</div>
 
 	{#if showMini && launch && nowPlaying.pb}
-		<div class="pip" bind:this={pip}>
+		<div class="pip" bind:this={pip} inert={!!titleSheet.spec}>
 			<MiniPlayer
 				title={miniTitle}
 				still={launch.view.still}
@@ -472,6 +476,7 @@ const showUpdate = $derived(
 	{/if}
 
 	<CardLangPopover barHeight={0} />
+	<TitleSheet />
 
 	{#if popover.mounted && lastPopover && popView}
 		<Sheet
