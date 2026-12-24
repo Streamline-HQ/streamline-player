@@ -127,9 +127,9 @@ export async function page(ctx) {
   expect("sections", out.sections, ["Downloading", "On this device"]);
   out.rows = await rows(app);
   expect("two rows", out.rows.length, 2);
-  expect("first row", [out.rows[0].title, out.rows[0].pct, out.rows[0].sub, out.rows[0].cls], ["Severance · S2 E4", "46%", "1080p · 0.74 of 1.6 GB", "downloading"]);
+  expect("first row", [out.rows[0].title, out.rows[0].pct, out.rows[0].sub, out.rows[0].cls], ["Severance · S02E04", "46%", "1080p · 0.74 of 1.6 GB", "downloading"]);
   if (!/^\d+(\.\d)? MB\/s · .+ left$/.test(out.rows[0].note)) throw new Error(`rate: ${out.rows[0].note}`);
-  expect("second row", [out.rows[1].title, out.rows[1].note, out.rows[1].sub], ["Arcane · S2 E3", "Queued · #1", "720p · 0.00 of 1.1 GB"]);
+  expect("second row", [out.rows[1].title, out.rows[1].note, out.rows[1].sub], ["Arcane · S02E03", "Queued · #1", "720p · 0.00 of 1.1 GB"]);
   out.groups = await groups(app);
   expect("group names", out.groups.map((g) => g.name), ["Movies", "Severance", "Shōgun", "The Last of Us"]);
   expect("group subs", out.groups.map((g) => g.sub), ["1 · 4.2 GB", "5 episodes · 8.5 GB", "3 episodes · 5.9 GB", "2 episodes · 3.6 GB"]);
@@ -147,7 +147,7 @@ export async function page(ctx) {
     movie: norm(await card("movies:3").locator(".line1").textContent()),
   };
   expect("card", out.card, {
-    head: "E2 · Episode 2",
+    head: "E02 · Episode 2",
     meta: "1080p · 1.5 GB · watched",
     tracks: "Audio: English · Subtitles: none",
     off: "Watched to 34:00 offline · syncs when you’re back online",
@@ -185,7 +185,7 @@ export async function page(ctx) {
   await wait(900);
   out.finished = { summary: await summary(app), rows: await rows(app), toast: await toastText(app), season: (await groups(app))[1].seasons[1].label };
   expect("finished", [out.finished.summary, out.finished.rows.length, out.finished.rows[0].note, out.finished.toast, out.finished.season],
-    ["12 ready · 1 in progress", 1, "Starting…", "Available offline · Severance S2 E4", "Season 2 · 4 episodes · 6.8 GB"]);
+    ["12 ready · 1 in progress", 1, "Starting…", "Available offline · Severance S02E04", "Season 2 · 4 episodes · 6.8 GB"]);
   await shot("desk-downloads-finished");
 
   await app.locator('.page .active .row button[aria-label="Cancel download"]').click();
@@ -228,7 +228,7 @@ export async function gone(ctx) {
   await bar(app).click();
   await wait(2000);
   const out = { summary: await summary(app), groups: (await groups(app)).map((g) => g.name), rows: (await rows(app)).map((r) => r.title) };
-  expect("draws", out, { summary: "11 ready · 2 in progress", groups: ["Movies", "Severance", "Shōgun", "The Last of Us"], rows: ["Severance · S2 E4", "Arcane · S2 E3"] });
+  expect("draws", out, { summary: "11 ready · 2 in progress", groups: ["Movies", "Severance", "Shōgun", "The Last of Us"], rows: ["Severance · S02E04", "Arcane · S02E03"] });
   await shot("desk-downloads-library-gone");
   return out;
 }

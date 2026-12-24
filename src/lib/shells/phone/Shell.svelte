@@ -24,6 +24,7 @@ import {
 } from "#lib/core/download-ask.svelte.ts";
 import { anyActive, dl, entry, initDownloads } from "#lib/core/downloads.svelte.ts";
 import { pickView, popoverView } from "#lib/core/downloads-view.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { loadLibrary } from "#lib/core/library.svelte.ts";
 import { account, clearMe, setMe } from "#lib/core/me.svelte.ts";
 import { net, watchOnline } from "#lib/core/online.svelte.ts";
@@ -313,7 +314,7 @@ onMount(() => {
 			const m = e.meta;
 			toast(
 				i18n.dl_toast_available({
-					label: m.season != null ? `${m.title} S${m.season} E${m.episode}` : m.title,
+					label: m.season != null ? `${m.title} ${episodeCode(m.season, m.episode ?? 0)}` : m.title,
 				}),
 			);
 		}).then((stop) => (gone ? stop() : stops.push(stop)));

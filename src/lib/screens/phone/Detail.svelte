@@ -23,6 +23,7 @@ import {
 } from "#lib/core/download-items.ts";
 import { bulkState, buttonState } from "#lib/core/downloads-view.ts";
 import { entry } from "#lib/core/downloads.svelte.ts";
+import { episodeCode, episodeNumber } from "#lib/core/episode-code.ts";
 import {
 	addedText,
 	episodesOf,
@@ -222,8 +223,7 @@ const primaryText = $derived.by(() => {
 	if (!primary) return i18n.common_play();
 	if (series)
 		return (resuming ? i18n.detail_resume_episode : i18n.detail_play_episode)({
-			season: primary.season ?? 1,
-			episode: primary.episode ?? 1,
+			code: episodeCode(primary.season ?? 1, primary.episode ?? 1),
 		});
 	const w = lib.watch.find((x) => x.media_id === primary.mediaId);
 	return resuming && w
@@ -268,8 +268,7 @@ async function resetProgress() {
 	if (!primary || !t) return;
 	const done = series
 		? i18n.detail_reset_episode_text({
-				season: primary.season ?? 1,
-				episode: primary.episode ?? 1,
+				code: episodeCode(primary.season ?? 1, primary.episode ?? 1),
 			})
 		: i18n.card_reset_text({ title: t.title });
 	try {
@@ -294,7 +293,6 @@ const toggleWatched = () =>
 
 const seasonEps = $derived(t?.seasons?.find((s) => s.number === season)?.episodes ?? []);
 const arrived = $derived(newEpisodes(lib.feed, id, now));
-const two = (n: number) => String(n).padStart(2, "0");
 
 const dlWords = $derived(downloadWords());
 
@@ -319,7 +317,7 @@ const episodes = $derived(
 		return {
 			id: e.id,
 			state,
-			num: i18n.detail_episode_number({ n: two(e.number) }),
+			num: episodeNumber(e.number),
 			title: e.title,
 			runtime: runtime(e.runtime),
 			isNew: arrived.has(`${season}:${e.number}`),
@@ -327,7 +325,10 @@ const episodes = $derived(
 				state === "progress" && w && w.duration_seconds > 0
 					? Math.round((w.position_seconds / w.duration_seconds) * 100)
 					: 0,
-			playLabel: i18n.library_play_episode({ title: t?.title ?? "", season, episode: e.number }),
+			playLabel: i18n.library_play_episode({
+				title: t?.title ?? "",
+				code: episodeCode(season, e.number),
+			}),
 			dl: dlFor(e),
 		};
 	}),

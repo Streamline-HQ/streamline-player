@@ -12,10 +12,8 @@ export const activityWords = (): Words => ({
 	},
 	newEpisodes: (count) =>
 		count === 1 ? i18n.activity_new_episode() : i18n.activity_new_episodes({ count }),
-	episodesReady: (season, list, count) =>
-		count === 1
-			? i18n.activity_ready_one({ season, list })
-			: i18n.activity_ready_other({ season, list }),
+	episodesReady: (list, count) =>
+		count === 1 ? i18n.activity_ready_one({ list }) : i18n.activity_ready_other({ list }),
 	seasonAdded: (season) => i18n.activity_season_added({ season }),
 	episodeCount: (count) =>
 		count === 1 ? i18n.activity_episodes_one() : i18n.activity_episodes_other({ count }),
@@ -23,7 +21,7 @@ export const activityWords = (): Words => ({
 	upgraded: (is4k) => (is4k ? i18n.activity_upgraded_4k() : i18n.activity_upgraded_hd()),
 	replaced: (previous, quality) => i18n.activity_replaced({ previous, quality }),
 	downloadFinished: i18n.activity_download_finished(),
-	downloadedEpisode: (season, episode) => i18n.activity_downloaded_episode({ season, episode }),
+	downloadedEpisode: (code) => i18n.activity_downloaded_episode({ code }),
 	downloadedMovie: i18n.activity_downloaded_movie(),
 	deviceSignedIn: i18n.activity_device(),
 	serverUpdated: i18n.activity_server_updated(),

@@ -1,3 +1,4 @@
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { runtime, stillPos } from "#lib/core/format.ts";
 import type { Launch } from "#lib/core/playback/now-playing.svelte.ts";
 import type { DownloadEntry } from "#lib/core/types.ts";
@@ -56,8 +57,8 @@ export function localLaunch(
 			season,
 			episode,
 			heading: name,
-			eyebrow: `${m.title} · S${season} E${episode}`,
-			sub: `S${season} · E${episode} — ${name}`,
+			eyebrow: `${m.title} · ${episodeCode(season, episode)}`,
+			sub: `${episodeCode(season, episode)} — ${name}`,
 			still,
 			poster,
 			framePos: stillPos(episode, season),

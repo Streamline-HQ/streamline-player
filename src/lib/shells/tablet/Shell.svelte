@@ -1,4 +1,5 @@
 <script lang="ts">
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { prefs } from "#lib/core/prefs.svelte.ts";
 import { closeOnBack } from "#lib/ui/back.svelte.ts";
 import { goto } from "#lib/ui/nav.ts";
@@ -420,7 +421,7 @@ onMount(() => {
 			const m = e.meta;
 			toast(
 				i18n.dl_toast_available({
-					label: m.season != null ? `${m.title} S${m.season} E${m.episode}` : m.title,
+					label: m.season != null ? `${m.title} ${episodeCode(m.season, m.episode ?? 0)}` : m.title,
 				}),
 			);
 		}).then((stop) => (gone ? stop() : stops.push(stop)));

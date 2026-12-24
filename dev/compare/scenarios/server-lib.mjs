@@ -158,7 +158,7 @@ export async function server(ctx, side) {
   );
   out.streams = rows.map((r) => ({ ...r, time: undefined }));
   expect("stream titles", rows.map((r) => r.title), ["Severance", "Dune: Part Two", "Arcane"]);
-  expect("severance", [rows[0].sub.startsWith("S2 E4 · "), rows[0].mode, rows[0].who.includes("Antoine Langlois (you)"), rows[0].path, rows[0].mbps, rows[0].stop], [true, "Original", true, "HEVC Main10 Dolby Vision · EAC3 Atmos 5.1 · sent as-is", "15.8 Mbps", "Stop Antoine’s stream"]);
+  expect("severance", [rows[0].sub.startsWith("S02E04 · "), rows[0].mode, rows[0].who.includes("Antoine Langlois (you)"), rows[0].path, rows[0].mbps, rows[0].stop], [true, "Original", true, "HEVC Main10 Dolby Vision · EAC3 Atmos 5.1 · sent as-is", "15.8 Mbps", "Stop Antoine’s stream"]);
   expect("dune", [rows[1].mode, rows[1].path, rows[1].stop], ["Transcoding", "HEVC Main10 HDR10 → H.264 1080p SDR · VAAPI · 2.1× realtime · this browser can’t decode HEVC", "Stop Camille’s stream"]);
   expect("arcane", [rows[2].mode, rows[2].path.endsWith("video sent as-is · this tablet can’t decode EAC3"), rows[2].paused, rows[0].paused], ["Audio transcoded", true, true, false]);
   await shot(`${side.target}-server-streams`);

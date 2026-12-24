@@ -78,7 +78,7 @@ eq(
 	resume.map((r) => `${r.kind}:${r.id}`),
 	["series:1", "movies:2"],
 );
-eq(resume[0]?.code, "S2 · E4");
+eq(resume[0]?.code, "S02E04");
 eq(resume[0]?.sub, "Two 4");
 eq(resume[0]?.episodeId, 24);
 eq(resume[1]?.pct, 50);
@@ -90,7 +90,7 @@ const done = (id: number, season: number) =>
 const next = continueWatching([], shows, [done(12, 1), done(21, 2)]);
 eq(next.length, 1);
 eq(next[0]?.next, true);
-eq(next[0]?.code, "S2 · E2");
+eq(next[0]?.code, "S02E02");
 eq(next[0]?.episodeId, 22);
 eq(next[0]?.pct, 0);
 eq(next[0]?.left, 3000);

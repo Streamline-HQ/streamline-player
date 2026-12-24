@@ -566,7 +566,7 @@ const stream = (s: Section[], id: string) =>
 	must(kinds(rows(section(s, "streams")), "stream").find((r) => r.id === id));
 const sev = stream(all, "s1");
 eq(sev.title, "Severance");
-ok(sev.sub.startsWith("S2 E4 · "));
+ok(sev.sub.startsWith("S02E04 · "));
 eq(sev.user, "Antoine Langlois (you)");
 eq(sev.short, "Antoine");
 eq(sev.mode, "Original");

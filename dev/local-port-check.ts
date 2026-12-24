@@ -170,7 +170,7 @@ const entry = { key: "series:1:2:3", media_id: "ep-1", meta } as Parameters<type
 const launch = localLaunch(entry, (path) => `art://${path}`, 90);
 eq(launch.key, "ep-1");
 eq(launch.item.start, 90);
-eq(launch.view.eyebrow, "Severance · S2 E3");
+eq(launch.view.eyebrow, "Severance · S02E03");
 eq(launch.view.still, "art://series/1/backdrop.jpg");
 eq(launch.view.href, "/player/series/1?local=1&s=2&e=3");
 

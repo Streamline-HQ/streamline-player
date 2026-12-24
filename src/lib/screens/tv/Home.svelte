@@ -1,4 +1,5 @@
 <script module lang="ts">
+import { episodeCode } from "#lib/core/episode-code.ts";
 import type { Kind, Title } from "#lib/core/types.ts";
 import { continueWatching, playUrl } from "#lib/core/browse.ts";
 import { badges, left, meta, runtime, stillPos } from "#lib/core/format.ts";
@@ -139,16 +140,17 @@ async function load() {
 					aria: `${t.title}, ${common.left}`,
 				},
 			];
-		const ep = { season: r.season as number, episode: r.episode as number, title: r.sub };
+		const code = episodeCode(r.season as number, r.episode as number);
+		const ep = { code, title: r.sub };
 		return [
 			{
 				...common,
 				key: `ep:${r.episodeId}`,
 				eyebrow: r.next ? i18n.home_up_next_episode(ep) : i18n.home_continue_episode(ep),
-				pos: stillPos(ep.episode, ep.season),
-				code: i18n.home_tv_episode_code({ season: ep.season, episode: ep.episode }),
+				pos: stillPos(r.episode as number, r.season as number),
+				code,
 				sub: r.sub,
-				aria: `${t.title} ${i18n.common_episode_code({ season: ep.season, episode: ep.episode })}, ${common.left}`,
+				aria: `${t.title} ${code}, ${common.left}`,
 			},
 		];
 	});

@@ -1,3 +1,4 @@
+import { episodeCode } from "#lib/core/episode-code.ts";
 import type { Kind, Title, Watch } from "#lib/core/types.ts";
 import { watchInfo } from "#lib/core/watch-info.ts";
 
@@ -89,7 +90,7 @@ export function continueWatching(
 				kind: "series",
 				id: show.id,
 				title: show.title,
-				code: `S${ep.season} · E${ep.number}`,
+				code: episodeCode(ep.season, ep.number),
 				sub: ep.title,
 				season: ep.season,
 				episode: ep.number,

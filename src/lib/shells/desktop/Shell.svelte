@@ -14,6 +14,7 @@ import {
 } from "#lib/core/ask.svelte.ts";
 import { loadActivity, resetActivity, unread } from "#lib/core/activity.svelte.ts";
 import { bellLabel } from "#lib/core/activity-view.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { account, clearMe, setMe } from "#lib/core/me.svelte.ts";
 import { picture as profilePicture, syncPicture } from "#lib/core/picture.svelte.ts";
 import { loadPendingPairs, pendingPairs, resetAdmin } from "#lib/core/admin.svelte.ts";
@@ -533,7 +534,7 @@ onMount(() => {
 			const m = e.meta;
 			toast(
 				i18n.dl_toast_available({
-					label: m.season != null ? `${m.title} S${m.season} E${m.episode}` : m.title,
+					label: m.season != null ? `${m.title} ${episodeCode(m.season, m.episode ?? 0)}` : m.title,
 				}),
 			);
 		}).then((stop) => (gone ? stop() : stops.push(stop)));

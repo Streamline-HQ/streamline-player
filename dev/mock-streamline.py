@@ -105,7 +105,7 @@ p.add_argument(
 p.add_argument(
     "--demo-progress",
     action="store_true",
-    help="start with Dune: Part Two and Severance S2 E4 partly watched",
+    help="start with Dune: Part Two and Severance S02E04 partly watched",
 )
 p.add_argument(
     "--sso-deny", action="store_true", help="have Streamline's sign-in page refuse every sign-in"

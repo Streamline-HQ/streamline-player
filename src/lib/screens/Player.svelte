@@ -17,6 +17,7 @@ import {
 import { onMount, untrack } from "svelte";
 import { localKey, localLaunch } from "#lib/core/download-launch.ts";
 import { dl } from "#lib/core/downloads.svelte.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { episodesOf } from "#lib/core/format.ts";
 import { lib } from "#lib/core/library.svelte.ts";
 import { account } from "#lib/core/me.svelte.ts";
@@ -965,8 +966,8 @@ const tabletButtons = $derived.by(() => {
 });
 // A movie's sub line leads with its year.
 const tabletSub = $derived(
-	view?.season
-		? i18n.common_episode_code({ season: view.season, episode: view.episode ?? 0 })
+	view?.season !== undefined
+		? episodeCode(view.season, view.episode ?? 0)
 		: (view?.sub?.split(" · ")[0] ?? ""),
 );
 const tabletBadge = $derived.by(() => {
@@ -1308,10 +1309,7 @@ const labels = {
 				next={view.next}
 				eyebrow={view.season
 					? i18n.player_finished_episode({
-							episode: i18n.common_episode_code({
-								season: view.season,
-								episode: view.episode ?? 0,
-							}),
+							episode: episodeCode(view.season, view.episode ?? 0),
 						})
 					: i18n.player_finished()}
 				title={launch.item.titleName}

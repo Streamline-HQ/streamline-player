@@ -2,6 +2,7 @@
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { goto } from "#lib/ui/nav.ts";
 import { page } from "$app/state";
+import { episodeCode, episodeNumber } from "#lib/core/episode-code.ts";
 import { autoCap, PRESETS, presetOf, rememberedThroughput } from "#lib/core/playback/auto.ts";
 import { newEpisodes } from "#lib/core/detail.ts";
 import { modeName } from "#lib/core/playback/names.ts";
@@ -113,8 +114,7 @@ const primary = $derived.by(() => {
 	if (kind === "series")
 		return nextEp
 			? (progressEp ? i18n.detail_resume_episode : i18n.detail_play_episode)({
-					season: nextEp.season,
-					episode: nextEp.number,
+					code: episodeCode(nextEp.season, nextEp.number),
 				})
 			: i18n.common_play();
 	return movieWatch && hasRestart
@@ -211,7 +211,9 @@ async function resetProgress() {
 	toast(i18n.card_reset_done(), {
 		text:
 			kind === "series" && progressEp
-				? i18n.detail_reset_episode_text({ season: progressEp.season, episode: progressEp.number })
+				? i18n.detail_reset_episode_text({
+						code: episodeCode(progressEp.season, progressEp.number),
+					})
 				: i18n.card_reset_text({ title: t.title }),
 	});
 }
@@ -409,7 +411,7 @@ const arrived = $derived(newEpisodes(lib.feed, id, new Date()));
 								</span>
 								<span class="ep-text">
 									<span class="ep-num"
-										>{i18n.detail_episode_number({ n: String(e.number).padStart(2, "0") })}
+										>{episodeNumber(e.number)}
 										&middot; {runtime(e.runtime)}</span
 									>
 									<span class="ep-title" class:slp-dot={unread}>{e.title}</span>

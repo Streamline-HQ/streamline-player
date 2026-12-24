@@ -23,6 +23,7 @@ import {
 	tickStreams,
 } from "#lib/core/admin.svelte.ts";
 import { ask, countdown } from "#lib/core/ask.svelte.ts";
+import { episodeCode } from "#lib/core/episode-code.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
 import { account, setMe } from "#lib/core/me.svelte.ts";
 import {
@@ -168,7 +169,7 @@ function askStop(id: string) {
 	const st = data?.streams.find((x) => x.id === id);
 	if (!st) return;
 	const t = find(st.title.kind, st.title.id)?.title ?? "—";
-	const what = st.season !== undefined ? `${t} · S${st.season} E${st.episode}` : t;
+	const what = st.season !== undefined ? `${t} · ${episodeCode(st.season, st.episode ?? 0)}` : t;
 	const name = first(st.user.name);
 	const device = st.device.name;
 	const you = st.user.you;

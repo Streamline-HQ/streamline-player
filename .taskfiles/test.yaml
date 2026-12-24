@@ -43,6 +43,7 @@ tasks:
       - node dev/detail-check.ts
       - node dev/person-check.ts
       - node dev/form-factor-check.ts
+      - node dev/episode-code-check.ts
       - node dev/downloads-view-check.ts
       - node --import ./dev/controller-check/register.mjs dev/downloads-store-check.ts
       - node dev/halt-check.ts

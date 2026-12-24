@@ -1,5 +1,5 @@
-// The two ended screens of the desktop player, with autoplay off. Expected: an episode ends on "Up next · S1 · E3" with
-// "Play S1 E3" and "Done"; a film ends on "Finished", "Done", "Watch again" and six posters; "Watch again" restarts at 0;
+// The two ended screens of the desktop player, with autoplay off. Expected: an episode ends on "Up next · S01E03" with
+// "Play S01E03" and "Done"; a film ends on "Finished", "Done", "Watch again" and six posters; "Watch again" restarts at 0;
 // no key but Escape acts on an end screen.
 import { fake, mockArgs, open, prepare, shown, target, text, where } from "./player-lib.mjs";
 
@@ -34,7 +34,7 @@ export default async (ctx) => {
   await key("f");
   await wait(400);
   out.keysIgnored = { playing: (await fake(app)).playing, fullscreen: (await fake(app)).fullscreen, url: await where(app), still: (await summary()).title };
-  await app.getByRole("button", { name: "Play S1 E3" }).click();
+  await app.getByRole("button", { name: "Play S01E03" }).click();
   await wait(3000);
   out.playNext = await where(app);
 
