@@ -206,12 +206,20 @@ h1 {
 	flex: 1 1 100%;
 }
 
+/* A narrow phone or a large system font leaves no room for the four labels: they scroll. */
+.page.phone .tools {
+	min-width: 0;
+}
+
 .page.phone .tools :global(.filters) {
 	flex: 1 1 0;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .page.phone .tools :global(.filters button) {
 	height: 36px;
+	padding: 0 6px;
 }
 
 .read-all {
