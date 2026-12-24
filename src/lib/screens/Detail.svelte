@@ -66,6 +66,13 @@ import { isAnime, language } from "#lib/core/playback/rules.ts";
 import { myLanguage, prefs } from "#lib/core/prefs.svelte.ts";
 import { toast } from "#lib/core/toast.svelte.ts";
 import { canScan as isAdmin, scanTitle } from "#lib/screens/scan.ts";
+import {
+	episodeMark,
+	episodeTarget,
+	mark,
+	type MarkTarget,
+	seasonMark,
+} from "#lib/screens/watch-marks.ts";
 import type { Decision, Kind, Title } from "#lib/core/types.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { askPort } from "#lib/screens/downloads-port.ts";
@@ -299,24 +306,8 @@ function play() {
 
 const refOf = (s?: number, e?: number): Ref => ({ kind, id, season: s, episode: e });
 
-type Target = {
-	media: string;
-	ref: { movie_id?: number; series_id?: number; season?: number; episode_id?: number };
-};
-const movieTargets = (): Target[] =>
+const movieTargets = (): MarkTarget[] =>
 	t?.media_files?.[0] ? [{ media: t.media_files[0].id, ref: { movie_id: id } }] : [];
-const episodeTarget = (e: (typeof eps)[number]): Target => ({
-	media: e.media_file_id,
-	ref: { series_id: id, season: e.season, episode_id: e.id },
-});
-
-async function mark(targets: Target[], to: boolean, message: string) {
-	try {
-		await Promise.all(targets.map((x) => setWatched(x.media, to)));
-		for (const x of targets) applyWatch(x.media, to, x.ref);
-		toast(message);
-	} catch {}
-}
 
 const resetLabel = $derived(
 	series && primary
@@ -340,7 +331,7 @@ async function resetProgress() {
 
 const toggleWatched = () =>
 	mark(
-		series ? eps.map(episodeTarget) : movieTargets(),
+		series ? eps.map((e) => episodeTarget(id, e.season, e)) : movieTargets(),
 		!watched,
 		series
 			? watched
@@ -353,10 +344,6 @@ const toggleWatched = () =>
 
 const seasonEps = $derived(t?.seasons?.find((s) => s.number === season)?.episodes ?? []);
 const canScan = $derived(isAdmin());
-const seasonTargets = $derived(seasonEps.map((e) => episodeTarget({ ...e, season })));
-const seasonWatched = $derived(
-	seasonEps.length > 0 && seasonEps.every((e) => episodeState(e, lib.watch) === "watched"),
-);
 const arrived = $derived(newEpisodes(lib.feed, id, now));
 
 const languageNamed = (name: string, from: { language: string }[]) => {
@@ -443,10 +430,7 @@ const episodes = $derived<Ep[]>(
 				title: t?.title ?? "",
 				code: episodeCode(season, e.number),
 			}),
-			markLabel:
-				state === "watched"
-					? i18n.detail_mark_episode_unwatched({ code: episodeNumber(e.number) })
-					: i18n.detail_mark_episode_watched({ code: episodeNumber(e.number) }),
+			markLabel: episodeMark(id, season, e).label,
 			langLabel: i18n.detail_lang_label_episode({
 				code: episodeNumber(e.number),
 				audio: audioShort(c),
@@ -467,15 +451,7 @@ function playEpisode(key: string) {
 
 function markEpisode(key: string) {
 	const e = byKey(key);
-	if (!e) return;
-	const was = episodeState(e, lib.watch) === "watched";
-	mark(
-		[episodeTarget({ ...e, season })],
-		!was,
-		was
-			? i18n.detail_episode_marked_unwatched({ code: episodeNumber(e.number) })
-			: i18n.detail_episode_marked_watched({ code: episodeNumber(e.number) }),
-	);
+	if (e) episodeMark(id, season, e).onclick();
 }
 
 const dlWords = $derived(downloadWords());
@@ -917,20 +893,7 @@ const heroHeight = $derived(
 						count: seasonEps.length,
 						watched: episodes.filter((e) => e.state === "watched").length,
 					})}
-					seasonMark={{
-						watched: seasonWatched,
-						label: seasonWatched
-							? i18n.detail_mark_season_unwatched({ n: season })
-							: i18n.detail_mark_season_watched({ n: season }),
-						onclick: () =>
-							mark(
-								seasonTargets,
-								!seasonWatched,
-								seasonWatched
-									? i18n.detail_season_marked_unwatched({ n: season })
-									: i18n.detail_season_marked_watched({ n: season }),
-							),
-					}}
+					seasonMark={seasonMark(id, season, seasonEps)}
 					seasonLang={{
 						label: seasonLang,
 						onclick: (e) => openLang("season", e.currentTarget as HTMLElement, null),

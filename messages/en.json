@@ -1135,6 +1135,8 @@
 	"detail_play_from_start": "Play from the start",
 	"detail_scan_for_changes": "Scan for changes",
 	"detail_phone_download": "Download",
+	"detail_phone_mark_season": "Mark as watched",
+	"detail_phone_season_watched": "Season watched",
 	"person_biography": "Biography",
 	"person_no_biography": "No biography yet. Streamline fills it in from TMDB at the next metadata refresh.",
 	"person_born": "Born",
