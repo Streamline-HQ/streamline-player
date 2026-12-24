@@ -311,7 +311,7 @@ export type DownloadEntry = {
 	/** 0 to 1: the server's while preparing, bytes over size while downloading. */
 	progress: number;
 	bytes: number;
-	/** The estimate until the server gives the real one. */
+	/** The estimate until the server gives the real one, 0 when there is none. */
 	size: number;
 	error: DownloadError | null;
 	added_at: string;

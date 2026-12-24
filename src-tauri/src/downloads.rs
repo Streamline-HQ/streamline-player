@@ -176,6 +176,7 @@ pub struct DownloadRequest {
     pub quality: Quality,
     pub audio: Vec<AudioPick>,
     pub subtitles: Vec<SubtitlePick>,
+    /// The client's estimate, 0 when it has none; the job's own size replaces it.
     pub size: u64,
     pub meta: Meta,
     pub watched: bool,

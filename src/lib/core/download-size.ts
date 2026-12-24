@@ -4,7 +4,6 @@ import type { DownloadQuality } from "#lib/core/types.ts";
 const CONVERTED_RATE = 640_000;
 const IMAGE_SUB_BYTES = 30e6;
 const TEXT_SUB_BYTES = 60e3;
-const VIDEO_FLOOR = 1_000_000;
 const VIDEO_CAP: Record<DownloadQuality, number> = {
 	original: Number.POSITIVE_INFINITY,
 	"1080p": 8_000_000,
@@ -52,18 +51,27 @@ export const subBytes = (s: SubTrack, minutes: number, files = 1) =>
 		? bytesOver(s.bit_rate, minutes)
 		: files * (isImageSub(s.codec) ? IMAGE_SUB_BYTES : TEXT_SUB_BYTES);
 
+/** Under this a video rate left over from guessed audio rates says the guesses are wrong, not the video small. */
+const LEAST_LEFT_OVER = 1_000_000;
+
 /** Whether a download this size is not worth a conversion: within a tenth of the original's. */
 export const savesNothing = (size: number, original: number) => size >= original * 0.9;
 
 /**
  * Bit/s of the file's video: what the engine reports, else the file's rate without its audio
- * tracks, each at its own rate or the one `audioRate` guesses.
+ * tracks, each at its own rate or the one `audioRate` guesses. 0 when those say nothing: no size
+ * is then drawn for the video.
  */
 export function videoRate(rates: { file: number; video: number }, audio: AudioTrack[]) {
 	if (rates.video > 0) return rates.video;
 	const own = audio.reduce((n, t) => n + trackRate(t), 0);
-	return Math.max(VIDEO_FLOOR, rates.file - own);
+	const left = rates.file - own;
+	return left >= (audio.every((t) => t.bit_rate) ? 1 : LEAST_LEFT_OVER) ? left : 0;
 }
+
+/** Whether this quality makes the picture smaller: a source within its lines keeps its own. */
+export const downscales = (q: DownloadQuality, source: { height: number }) =>
+	source.height > HEIGHT_CAP[q];
 
 /**
  * Bit/s of the video a quality downloads, as the engine sizes a transcode: the source's rate
@@ -77,16 +85,17 @@ export function qualityRate(
 	source?: { width: number; height: number } | null,
 	codec = "",
 ) {
-	const lines = HEIGHT_CAP[quality];
-	if (!source || source.height <= lines) return Math.min(rate, VIDEO_CAP[quality]);
-	const kept = (lines / source.height) ** 2;
+	if (!source || !downscales(quality, source)) return Math.min(rate, VIDEO_CAP[quality]);
+	const kept = (HEIGHT_CAP[quality] / source.height) ** 2;
 	const min = codec === "h264" ? MIN_H264_RATE_AT_1080P : MIN_RATE_AT_1080P;
 	const floor = (min * source.width * source.height * kept) / PIXELS_1080P;
 	return Math.min(Math.max(rate * kept, Math.min(floor, rate)), VIDEO_CAP[quality]);
 }
 
+/** Bytes of each part and of what is picked. With no `videoRate`, `video` is 0 and `total` leaves it out. */
 export function estimate(i: {
 	quality: DownloadQuality;
+	/** 0 when unknown. */
 	videoRate: number;
 	source?: { width: number; height: number } | null;
 	/** The codec a transcode comes out in, where the engine says. */

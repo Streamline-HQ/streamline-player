@@ -115,5 +115,9 @@ export const originalName = (video: Tracks["video"]) =>
 		? `${resName(video.width, video.height)} ${codecName(video.codec, video.profile)}${rangeName(video.hdr, !!video.dv)}`
 		: "";
 
+/** A file's video as the download sheet names it, short enough for a phone's line: "4K HEVC 10-bit HDR10". */
+export const fileVideoName = (video: NonNullable<Tracks["video"]>) =>
+	`${resBadge(video.width, video.height)} ${codecName(video.codec)}${/\b10$/.test(video.profile ?? "") ? " 10-bit" : ""}${rangeName(video.hdr, !!video.dv)}`;
+
 export const fileMbit = (bitRate: number) =>
 	i18n.player_mbit({ value: digits(bitRate / 1_000_000, 1) });

@@ -28,6 +28,12 @@ export type Words = {
 	subName(t: SubTrack): string;
 	subKind(t: SubTrack): string;
 	videoName(video: NonNullable<Tracks["video"]>): string;
+	/** The video a conversion to `quality` comes out as; `codec` is empty when unknown. */
+	convertedName(
+		quality: DownloadQuality,
+		codec: string,
+		source: NonNullable<Tracks["video"]> | null,
+	): string;
 	summary(ready: number, inProgress: number): string;
 	movies: string;
 	episodes(n: number): string;
@@ -45,6 +51,7 @@ export type Words = {
 	cause(code: DownloadError): string;
 	kept(size: string): string;
 	perSecond(speed: string, eta: string): string;
+	speed(speed: string): string;
 	seconds(n: number): string;
 	minutes(n: number): string;
 	hoursMinutes(h: number, m: number): string;
@@ -77,6 +84,9 @@ export type Words = {
 	originalSuffix: string;
 	described(code: string): string;
 	cantShow: string;
+	unknownSize: string;
+	/** A total whose video has no known size: "235 MB + video". */
+	plusVideo(size: string): string;
 };
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
@@ -86,8 +96,12 @@ export function keyOf(kind: Kind, id: number, season?: number, episode?: number)
 	return season === undefined ? `${kind}:${id}` : `${kind}:${id}:${season}:${episode}`;
 }
 
-export function rateText(rate: number, left: number, w: Words) {
+/** `left` is null when what remains is unknown: the speed then stands alone. */
+export function rateText(rate: number, left: number | null, w: Words) {
 	if (rate <= 0) return w.starting;
+	const mb = rate / 1e6;
+	const speed = mb >= 10 ? String(Math.round(mb)) : mb.toFixed(1);
+	if (left === null) return w.speed(speed);
 	const secs = Math.max(1, Math.round(left / rate));
 	const eta =
 		secs >= 3600
@@ -95,8 +109,7 @@ export function rateText(rate: number, left: number, w: Words) {
 			: secs >= 60
 				? w.minutes(Math.round(secs / 60))
 				: w.seconds(secs);
-	const mb = rate / 1e6;
-	return w.perSecond(mb >= 10 ? String(Math.round(mb)) : mb.toFixed(1), eta);
+	return w.perSecond(speed, eta);
 }
 
 const isEpisode = (e: DownloadEntry) => e.meta.kind === "series";
@@ -139,8 +152,10 @@ export type Group = {
 	seasons: { label: string | null; cards: Card[] }[];
 };
 
+/** " · 1.20 of 4.0 GB", or nothing while the size is unknown: the server gives it with the file. */
 function got(e: DownloadEntry, w: Words) {
-	return w.of(e.size >= 1e9 ? (e.bytes / 1e9).toFixed(2) : sizeText(e.bytes), sizeText(e.size));
+	if (!e.size) return "";
+	return ` · ${w.of(e.size >= 1e9 ? (e.bytes / 1e9).toFixed(2) : sizeText(e.bytes), sizeText(e.size))}`;
 }
 
 function activeRows(items: DownloadEntry[], rate: number, w: Words): ActiveRow[] {
@@ -153,7 +168,7 @@ function activeRows(items: DownloadEntry[], rate: number, w: Words): ActiveRow[]
 				key: e.key,
 				title: fullTitle(e),
 				pct: pctOf(e.progress),
-				sub: `${w.quality(e.quality)} · ${got(e, w)}${w.wifi}`,
+				sub: `${w.quality(e.quality)}${got(e, w)}${w.wifi}`,
 				still: e.meta.still,
 				canRetry: false,
 			};
@@ -402,6 +417,7 @@ export function popoverView(
 ) {
 	const list = keys.map(byKey).filter((e): e is DownloadEntry => !!e);
 	const sizeSum = total(list);
+	const sized = list.every((e) => e.size > 0);
 	const gotSum = list.reduce((n, e) => n + (e.state === "done" ? e.size : e.bytes), 0);
 	const doneN = list.filter((e) => e.state === "done").length;
 	const current = list.find((e) => e.state === "downloading" || e.state === "preparing");
@@ -415,10 +431,12 @@ export function popoverView(
 					? "failed"
 					: "waiting";
 	const unit = sizeSum >= 1e9;
-	const progress = sizeSum
+	// An entry of unknown size would weigh nothing: every entry then counts the same.
+	const weight = (e: DownloadEntry) => (sized ? e.size : 1);
+	const progress = list.length
 		? Math.round(
-				(list.reduce((n, e) => n + (e.state === "done" ? e.size : e.progress * e.size), 0) /
-					sizeSum) *
+				(list.reduce((n, e) => n + (e.state === "done" ? 1 : e.progress) * weight(e), 0) /
+					list.reduce((n, e) => n + weight(e), 0)) *
 					100,
 			)
 		: 0;
@@ -427,7 +445,7 @@ export function popoverView(
 		line =
 			current.state === "preparing"
 				? w.preparing(pctOf(current.progress))
-				: rateText(rate, sizeSum - gotSum, w);
+				: rateText(rate, sized ? sizeSum - gotSum : null, w);
 	else if (state === "failed") line = w.cause(failed?.error ?? "prepare_failed");
 	else if (list.some((e) => e.error === "wifi")) line = w.waitingWifi;
 	else line = list.some((e) => e.state === "waiting") ? w.waiting : w.queuedShort;
@@ -436,11 +454,15 @@ export function popoverView(
 		state,
 		title: label,
 		progress,
-		got: unit
-			? w.of((gotSum / 1e9).toFixed(1), gb(sizeSum))
-			: w.of(sizeText(gotSum), sizeText(sizeSum)),
+		got: !sized
+			? gotSum > 0
+				? sizeText(gotSum)
+				: ""
+			: unit
+				? w.of((gotSum / 1e9).toFixed(1), gb(sizeSum))
+				: w.of(sizeText(gotSum), sizeText(sizeSum)),
 		rate: line,
-		size: sizeText(sizeSum),
+		size: sized ? sizeText(sizeSum) : w.unknownSize,
 		quality: list[0] ? w.quality(list[0].quality) : "",
 		count: keys.length > 1 ? { done: doneN, total: list.length } : null,
 		cause: state === "failed" ? w.cause(failed?.error ?? "prepare_failed") : null,
@@ -475,17 +497,27 @@ export function pickDefaults(
 	};
 }
 
-/** The file's video, for the estimates: its bit rate, `guessed` when nothing says it, and the codec a transcode comes out in. */
-export type Video = { rate: number; codec: string; guessed?: boolean };
+/** The file's video, for the estimates: its bit rate, 0 when nothing says it, and the codec a transcode comes out in, empty when unknown. */
+export type Video = { rate: number; codec: string };
 
 export type PickRow = {
 	index: number;
 	label: string;
 	sub: string;
+	/** Empty for a track that cannot be taken. */
 	size: string;
 	on: boolean;
 	disabled: boolean;
 };
+
+/** What a download weighs, of an `estimate`'s sums: the video is named, not sized, when its size is unknown. */
+export function totalText(
+	e: { video: number; total: number },
+	w: Pick<Words, "unknownSize" | "plusVideo">,
+) {
+	if (e.video > 0) return sizeText(e.total);
+	return e.total > 0 ? w.plusVideo(sizeText(e.total)) : w.unknownSize;
+}
 
 export function pickView(
 	p: {
@@ -516,17 +548,30 @@ export function pickView(
 		pickedSubs,
 		files: p.count,
 	};
-	const sum = estimate({ ...parts, quality: p.quality }).total;
+	const sum = estimate({ ...parts, quality: p.quality });
+	const sized = sum.video > 0;
 	const noSmaller =
-		!video.guessed && savesNothing(sum, estimate({ ...parts, quality: "original" }).total);
+		sized && savesNothing(sum.total, estimate({ ...parts, quality: "original" }).total);
+	const source = tracks.video ? w.videoName(tracks.video) : "";
 	return {
 		title: w.pickTitle(p.label),
 		qNote:
 			p.quality === "original"
-				? w.noteOriginal(tracks.video ? w.videoName(tracks.video) : "")
+				? w.noteOriginal(source)
 				: noSmaller
 					? w.noteNoSmaller(w.quality(p.quality))
 					: w.noteConverted(w.quality(p.quality), p.count > 1),
+		video: {
+			label: w.quality(p.quality),
+			sub:
+				p.quality === "original"
+					? source
+					: [source, w.convertedName(p.quality, video.codec, tracks.video)]
+							.filter(Boolean)
+							.join(" → "),
+			size: sized ? sizeText(sum.video) : w.unknownSize,
+			sized,
+		},
 		audio: tracks.audio.map((t): PickRow => {
 			const name = w.audioName(t);
 			return {
@@ -542,17 +587,17 @@ export function pickView(
 		}),
 		subs: tracks.subtitles.map((t): PickRow => {
 			const ok = canShow(t);
-			const size = subBytes(t, minutes, p.count);
 			return {
 				index: t.index,
 				label: w.subName(t),
-				sub: `${w.subKind(t)} · ${ok ? sizeText(size) : w.cantShow}`,
-				size: sizeText(size),
+				sub: ok ? w.subKind(t) : `${w.subKind(t)} · ${w.cantShow}`,
+				size: ok ? sizeText(subBytes(t, minutes, p.count)) : "",
 				on: ok && p.subs.includes(t.index),
 				disabled: !ok,
 			};
 		}),
-		total: sizeText(sum) + (p.count > 1 ? ` · ${w.episodes(p.count)}` : ""),
+		total: totalText(sum, w),
+		count: p.count > 1 ? w.episodes(p.count) : "",
 		canDownload: p.audio.length > 0,
 	};
 }
