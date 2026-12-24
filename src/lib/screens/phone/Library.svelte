@@ -125,6 +125,25 @@ const railTitle = (r: Rail) =>
 	})[r.id];
 
 const open = (t: Title) => goto(`/detail/${kind}/${t.id}`);
+// An empty library is no place to switch to.
+const siblings = $derived(
+	[
+		{
+			key: "movies",
+			icon: "film" as const,
+			label: i18n.nav_movies(),
+			sub: i18n.library_total_movies({ count: lib.movies.length }),
+			count: lib.movies.length,
+		},
+		{
+			key: "series",
+			icon: "tv-minimal" as const,
+			label: i18n.nav_shows(),
+			sub: i18n.library_total_shows({ count: lib.shows.length }),
+			count: lib.shows.length,
+		},
+	].filter((l) => l.count > 0),
+);
 const empty = $derived(lib.loaded && base.length === 0);
 
 $effect(() => {
@@ -164,21 +183,7 @@ onMount(() => {
 					here={kind}
 					title={kind === "series" ? i18n.nav_shows() : i18n.nav_movies()}
 					label={i18n.nav_library()}
-					width={260}
-					items={[
-						{
-							key: "movies",
-							icon: "film",
-							label: i18n.nav_movies(),
-							sub: i18n.library_total_movies({ count: lib.movies.length }),
-						},
-						{
-							key: "series",
-							icon: "tv-minimal",
-							label: i18n.nav_shows(),
-							sub: i18n.library_total_shows({ count: lib.shows.length }),
-						},
-					]}
+					items={siblings}
 					onpick={(k) => goto(`/library/${k}`)}
 				/>
 				<span class="count"
