@@ -1,6 +1,4 @@
 <script lang="ts">
-const GAP = 3;
-
 let {
 	options,
 	value,
@@ -23,16 +21,29 @@ const index = $derived(
 		options.findIndex(([v]) => v === value),
 	),
 );
+
+let buttons = $state<HTMLButtonElement[]>([]);
+let widths = $state<number[]>([]);
+// Measured: a long label makes its column wider than the others.
+const pill = $derived.by(() => {
+	const measured = options.every((_, i) => widths[i]);
+	const on = buttons[index];
+	return measured && on ? { left: on.offsetLeft, width: widths[index] } : null;
+});
 </script>
 
 <fieldset class="filters" class:compact aria-label={label} {disabled}>
-	<span
-		class="pill"
-		style:width="calc((100% - {2 * GAP + GAP * (options.length - 1)}px) / {options.length})"
-		style:transform="translateX(calc({index} * (100% + {GAP}px)))"
-	></span>
-	{#each options as [v, text] (v)}
+	{#if pill}
+		<span
+			class="pill"
+			style:width="{pill.width}px"
+			style:transform="translateX({pill.left}px)"
+		></span>
+	{/if}
+	{#each options as [v, text], i (v)}
 		<button
+			bind:this={buttons[i]}
+			bind:offsetWidth={widths[i]}
 			type="button"
 			class:on={v === value}
 			aria-pressed={v === value}
@@ -67,10 +78,12 @@ const index = $derived(
 	position: absolute;
 	top: 3px;
 	bottom: 3px;
-	left: 3px;
+	left: 0;
 	border-radius: 7px;
 	background: var(--bg-selected);
-	transition: transform 240ms var(--ease);
+	transition:
+		transform 240ms var(--ease),
+		width 240ms var(--ease);
 }
 
 button {

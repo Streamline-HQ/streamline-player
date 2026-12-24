@@ -212,6 +212,7 @@ h1 {
 
 .page.phone .tools :global(.filters button) {
 	height: 36px;
+	padding: 0 6px;
 }
 
 .read-all {

@@ -1,3 +1,4 @@
+import { groupOf } from "#lib/core/activity-view.ts";
 import { stars, years } from "#lib/core/browse.ts";
 import { m as i18n } from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
@@ -109,8 +110,7 @@ export const sizeText = (bytes?: number) => {
 
 export const addedText = (iso: string, now: Date) => {
 	const at = new Date(iso);
-	if (at.toISOString().slice(0, 10) === now.toISOString().slice(0, 10))
-		return i18n.library_added_today();
+	if (groupOf(at, now) === "today") return i18n.library_added_today();
 	return at.toLocaleDateString(
 		dateLocale(getLocale()),
 		at.getFullYear() === now.getFullYear()
@@ -118,3 +118,9 @@ export const addedText = (iso: string, now: Date) => {
 			: { month: "short", year: "numeric" },
 	);
 };
+
+/** The same date as a sentence, over a rail card's title. */
+export const addedLabel = (iso: string, now: Date) =>
+	groupOf(new Date(iso), now) === "today"
+		? i18n.rail_added_today()
+		: i18n.rail_added({ date: addedText(iso, now) });

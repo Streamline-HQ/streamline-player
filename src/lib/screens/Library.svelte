@@ -6,7 +6,7 @@ const railsHeight = new Map<string, number>();
 <script lang="ts">
 import { onMount, untrack } from "svelte";
 import { isNew, years } from "#lib/core/browse.ts";
-import { addedText, badges, railSub, sizeText } from "#lib/core/format.ts";
+import { addedLabel, addedText, badges, railSub, sizeText } from "#lib/core/format.ts";
 import { lib, loadLibrary, loadSeasons } from "#lib/core/library.svelte.ts";
 import {
 	browseRails,
@@ -165,14 +165,7 @@ const sub = (t: Title) => {
 		: badges(q).slice(0, 2).join(" ");
 	return [t.year, tech].filter(Boolean).join(" · ");
 };
-const newest = $derived(
-	base.reduce<Title | null>(
-		(a, t) => (!a || Date.parse(t.added_at) > Date.parse(a.added_at) ? t : a),
-		null,
-	),
-);
-const eyebrow = (t: Title) =>
-	t === newest ? i18n.rail_added_today() : i18n.rail_added({ date: addedText(t.added_at, now) });
+const eyebrow = (t: Title) => addedLabel(t.added_at, now);
 const railTitle = (r: Rail) =>
 	({
 		recent: i18n.home_recently_added(),

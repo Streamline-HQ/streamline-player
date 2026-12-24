@@ -1,6 +1,6 @@
 <script lang="ts">
 import { isNew } from "#lib/core/browse.ts";
-import { addedText, railSub } from "#lib/core/format.ts";
+import { addedLabel, railSub } from "#lib/core/format.ts";
 import { lib, loadLibrary } from "#lib/core/library.svelte.ts";
 import {
 	browseRails,
@@ -66,12 +66,6 @@ function toggle(f: Flag) {
 
 const open = (t: Title) => goto(`/detail/${kind}/${t.id}`);
 const info = (t: Title) => watchInfo(t, kind, lib.watch);
-const newest = $derived(
-	base.reduce<Title | null>(
-		(a, t) => (!a || Date.parse(t.added_at) > Date.parse(a.added_at) ? t : a),
-		null,
-	),
-);
 const railTitle = (r: Rail) =>
 	({
 		recent: i18n.home_recently_added(),
@@ -160,9 +154,7 @@ const railNote = (r: Rail) =>
 													size="tv"
 													title={t.title}
 													sub={railSub(kind, t)}
-													eyebrow={t === newest
-														? i18n.rail_added_today()
-														: i18n.rail_added({ date: addedText(t.added_at, now) })}
+													eyebrow={addedLabel(t.added_at, now)}
 													backdrop={artwork(kind, t.id, "backdrop")}
 													poster={artwork(kind, t.id, "poster")}
 													info={info(t)}
