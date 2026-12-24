@@ -34,6 +34,23 @@ tasks:
       - task: lint
       - task: test
 
+  icons:
+    desc: Regenerate every app icon from src-tauri/app-icon*.svg and static/icons/favicon.svg
+    vars:
+      TMP:
+        sh: mktemp -d
+    cmds:
+      - defer: rm -rf "{{.TMP}}"
+      - cargo tauri icon src-tauri/app-icon.json
+      # Written there while the repo has no iOS project for them.
+      - rm -rf src-tauri/icons/ios
+      # The page rounds these two itself, so they come from the square tile.
+      - cargo tauri icon src-tauri/app-icon-tile.svg --png 180 --png 512 -o "{{.TMP}}"
+      - cargo tauri icon static/icons/favicon.svg --png 48 -o "{{.TMP}}"
+      - mv "{{.TMP}}/180x180.png" static/icons/apple-touch-icon.png
+      - mv "{{.TMP}}/512x512.png" static/streamline-mark.png
+      - mv "{{.TMP}}/48x48.png" static/icons/favicon-48.png
+
   clean:
     desc: Remove build output
     cmd: rm -rf build .svelte-kit target result result-*
