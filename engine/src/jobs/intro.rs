@@ -208,23 +208,15 @@ fn shared_spans(prints: &Prints) -> Vec<Vec<Span>> {
     spans
 }
 
-/// For each fingerprint, the longest segment it shares with any other, in seconds.
-pub fn longest_shared(prints: &Prints) -> Vec<Option<[f64; 2]>> {
-    shared_spans(prints)
-        .iter()
-        .map(|spans| spans.first().map(seconds))
-        .collect()
-}
-
-/// For each fingerprint, the intro, in seconds: the longest segment two other episodes share with
-/// it. One pair proves nothing in a season, where two episodes can hold the same song or be the
-/// same file under two numbers.
-pub fn shared_intros(prints: &Prints) -> Vec<Option<[f64; 2]>> {
+/// For each fingerprint, the longest segment two other episodes share with it, in seconds. One
+/// pair proves nothing in a season, where two episodes can hold the same song or be the same file
+/// under two numbers.
+pub fn season_segments(prints: &Prints) -> Vec<Option<[f64; 2]>> {
     let readable: Vec<usize> = (0..prints.len()).filter(|i| prints[*i].is_some()).collect();
     if let [i, j] = readable[..] {
         let mut found = vec![None; prints.len()];
         if let (Some(a), Some(b)) = (&prints[i], &prints[j])
-            && let Some((ra, rb)) = lone_pair_intro(a, b)
+            && let Some((ra, rb)) = lone_pair_segment(a, b)
         {
             found[i] = Some(seconds(&ra));
             found[j] = Some(seconds(&rb));
@@ -256,8 +248,8 @@ fn covers_half(other: &Span, span: &Span) -> bool {
     shared * 2 >= span.len()
 }
 
-/// The intro of a season of two episodes, where no third one can confirm it.
-fn lone_pair_intro(a: &[u32], b: &[u32]) -> Option<(Span, Span)> {
+/// The segment of a season of two episodes, where no third one can confirm it.
+fn lone_pair_segment(a: &[u32], b: &[u32]) -> Option<(Span, Span)> {
     let (ra, rb) = shared_segment(a, b)?;
     let window = a.len().min(b.len()) as f64;
     if ra.len() as f64 >= window * DUPLICATE_SHARE {
@@ -347,12 +339,9 @@ async fn window(
     out
 }
 
-fn shared_at(
-    window: &[(f64, Option<Vec<u32>>)],
-    find: fn(&Prints) -> Vec<Option<[f64; 2]>>,
-) -> Vec<Option<[f64; 2]>> {
+fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<[f64; 2]>> {
     let prints: Vec<Option<Vec<u32>>> = window.iter().map(|(_, p)| p.clone()).collect();
-    find(&prints)
+    season_segments(&prints)
         .into_iter()
         .zip(window)
         .map(|(found, (start, _))| found.map(|[s, e]| [s + start, e + start]))
@@ -403,8 +392,8 @@ pub async fn run(
     let windows = (inputs.len() * 2) as f32;
     let done = AtomicUsize::new(0);
     let read = || progress((done.fetch_add(1, Ordering::Relaxed) + 1) as f32 / windows);
-    let heads = shared_at(&window(cfg, &inputs, false, &read).await, shared_intros);
-    let tails = shared_at(&window(cfg, &inputs, true, &read).await, longest_shared);
+    let heads = shared_at(&window(cfg, &inputs, false, &read).await);
+    let tails = shared_at(&window(cfg, &inputs, true, &read).await);
     for ((m, head), tail) in markers.iter_mut().zip(heads).zip(tails) {
         if m.intro.is_none() && head.is_some() {
             m.intro = head;
@@ -536,11 +525,11 @@ mod tests {
     }
 
     #[test]
-    fn each_file_keeps_its_longest_match_and_a_missing_file_gets_none() {
+    fn a_missing_file_gets_none() {
         let theme = noise(1, secs(40.0));
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let b = [theme.clone(), noise(4, secs(100.0))].concat();
-        let found = longest_shared(&[Some(a), None, Some(b)]);
+        let found = season_segments(&[Some(a), None, Some(b)]);
         let [start, end] = found[0].expect("a");
         assert!(
             (start - 30.0).abs() < 0.2 && (end - 70.0).abs() < 0.2,
@@ -552,7 +541,7 @@ mod tests {
     }
 
     fn assert_span(found: Option<[f64; 2]>, start: f64, end: f64) {
-        let [s, e] = found.expect("an intro");
+        let [s, e] = found.expect("a segment");
         assert!(
             (s - start).abs() < 0.3 && (e - end).abs() < 0.3,
             "{s} {e}, not {start} {end}"
@@ -560,21 +549,21 @@ mod tests {
     }
 
     #[test]
-    fn an_intro_needs_three_episodes() {
+    fn a_segment_needs_three_episodes() {
         let song = noise(1, secs(30.0));
         let a = [song.clone(), noise(2, secs(100.0))].concat();
         let b = [noise(3, secs(20.0)), song, noise(4, secs(100.0))].concat();
         let c = noise(5, secs(130.0));
-        assert_eq!(shared_intros(&[Some(a), Some(b), Some(c)]), [None; 3]);
+        assert_eq!(season_segments(&[Some(a), Some(b), Some(c)]), [None; 3]);
     }
 
     #[test]
-    fn duplicates_keep_the_intro_the_season_shares() {
+    fn duplicates_keep_the_segment_the_season_shares() {
         let theme = noise(1, secs(20.0));
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let c = [noise(4, secs(10.0)), theme.clone(), noise(5, secs(100.0))].concat();
         let d = [theme, noise(6, secs(100.0))].concat();
-        let found = shared_intros(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
+        let found = season_segments(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
         assert_span(found[0], 30.0, 50.0);
         assert_span(found[1], 30.0, 50.0);
         assert_span(found[2], 10.0, 30.0);
@@ -586,7 +575,7 @@ mod tests {
         let theme = noise(1, secs(40.0));
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let b = [theme.clone(), noise(4, secs(100.0))].concat();
-        let found = shared_intros(&[Some(a.clone()), Some(b)]);
+        let found = season_segments(&[Some(a.clone()), Some(b)]);
         assert_span(found[0], 30.0, 70.0);
         assert_span(found[1], 0.0, 40.0);
 
@@ -597,7 +586,7 @@ mod tests {
             }
         }
         let c = [sparse, noise(4, secs(100.0))].concat();
-        assert_eq!(shared_intros(&[Some(a.clone()), Some(c)]), [None; 2]);
-        assert_eq!(shared_intros(&[Some(a.clone()), Some(a)]), [None; 2]);
+        assert_eq!(season_segments(&[Some(a.clone()), Some(c)]), [None; 2]);
+        assert_eq!(season_segments(&[Some(a.clone()), Some(a)]), [None; 2]);
     }
 }
