@@ -61,6 +61,8 @@ export default defineConfig({
 			csp,
 		}),
 	],
+	// One cache per target: they resolve dependencies differently, and Vite lets one dev server run per cache.
+	cacheDir: `node_modules/.vite${tauriPlatform ? `-${tauriPlatform}` : ""}`,
 	resolve: { conditions: native ? ["native", ...defaultClientConditions] : undefined },
 	clearScreen: false,
 	server: {
