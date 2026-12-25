@@ -23,6 +23,10 @@ const SHIFTS_TRIED: usize = 16;
 const MAX_POSITIONS_PER_VALUE: usize = 20;
 /// Under this share of distinct values, a match is silence shared by both files, not a segment.
 const MIN_DISTINCT_SHARE: f64 = 0.25;
+/// Chance matches measured on 170 episodes reach 59 %.
+const LONE_PAIR_MATCH_SHARE: f64 = 0.7;
+/// Two files alike over this much of what was read are one episode under two numbers.
+const DUPLICATE_SHARE: f64 = 0.9;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -178,26 +182,93 @@ fn varied(items: &[u32]) -> bool {
     sorted.len() as f64 >= items.len() as f64 * MIN_DISTINCT_SHARE
 }
 
-/// For each fingerprint, the longest segment it shares with any other, in seconds.
-pub fn longest_shared(prints: &[Option<Vec<u32>>]) -> Vec<Option<[f64; 2]>> {
-    let mut best: Vec<Option<std::ops::Range<usize>>> = vec![None; prints.len()];
+type Prints = [Option<Vec<u32>>];
+type Span = std::ops::Range<usize>;
+
+fn seconds(span: &Span) -> [f64; 2] {
+    [span.start as f64 * ITEM_SECS, span.end as f64 * ITEM_SECS]
+}
+
+/// For each fingerprint, the segments it shares with the others, longest first.
+fn shared_spans(prints: &Prints) -> Vec<Vec<Span>> {
+    let mut spans = vec![Vec::new(); prints.len()];
     for (i, a) in prints.iter().enumerate() {
         let Some(a) = a else { continue };
         for (j, b) in prints.iter().enumerate().skip(i + 1) {
             let Some(b) = b else { continue };
-            let Some((ra, rb)) = shared_segment(a, b) else {
-                continue;
-            };
-            for (at, range) in [(i, ra), (j, rb)] {
-                if best[at].as_ref().is_none_or(|r| range.len() > r.len()) {
-                    best[at] = Some(range);
-                }
+            if let Some((ra, rb)) = shared_segment(a, b) {
+                spans[i].push(ra);
+                spans[j].push(rb);
             }
         }
     }
-    best.into_iter()
-        .map(|r| r.map(|r| [r.start as f64 * ITEM_SECS, r.end as f64 * ITEM_SECS]))
+    for list in &mut spans {
+        list.sort_by_key(|r| std::cmp::Reverse(r.len()));
+    }
+    spans
+}
+
+/// For each fingerprint, the longest segment it shares with any other, in seconds.
+pub fn longest_shared(prints: &Prints) -> Vec<Option<[f64; 2]>> {
+    shared_spans(prints)
+        .iter()
+        .map(|spans| spans.first().map(seconds))
         .collect()
+}
+
+/// For each fingerprint, the intro, in seconds: the longest segment two other episodes share with
+/// it. One pair proves nothing in a season, where two episodes can hold the same song or be the
+/// same file under two numbers.
+pub fn shared_intros(prints: &Prints) -> Vec<Option<[f64; 2]>> {
+    let readable: Vec<usize> = (0..prints.len()).filter(|i| prints[*i].is_some()).collect();
+    if let [i, j] = readable[..] {
+        let mut found = vec![None; prints.len()];
+        if let (Some(a), Some(b)) = (&prints[i], &prints[j])
+            && let Some((ra, rb)) = lone_pair_intro(a, b)
+        {
+            found[i] = Some(seconds(&ra));
+            found[j] = Some(seconds(&rb));
+        }
+        return found;
+    }
+    shared_spans(prints)
+        .iter()
+        .map(|spans| {
+            spans
+                .iter()
+                .enumerate()
+                .find(|(at, span)| {
+                    spans
+                        .iter()
+                        .enumerate()
+                        .any(|(other, o)| other != *at && covers_half(o, span))
+                })
+                .map(|(_, span)| seconds(span))
+        })
+        .collect()
+}
+
+fn covers_half(other: &Span, span: &Span) -> bool {
+    let shared = other
+        .end
+        .min(span.end)
+        .saturating_sub(other.start.max(span.start));
+    shared * 2 >= span.len()
+}
+
+/// The intro of a season of two episodes, where no third one can confirm it.
+fn lone_pair_intro(a: &[u32], b: &[u32]) -> Option<(Span, Span)> {
+    let (ra, rb) = shared_segment(a, b)?;
+    let window = a.len().min(b.len()) as f64;
+    if ra.len() as f64 >= window * DUPLICATE_SHARE {
+        return None;
+    }
+    let matching = a[ra.clone()]
+        .iter()
+        .zip(&b[rb.clone()])
+        .filter(|(x, y)| (*x ^ *y).count_ones() <= MAX_BIT_ERRORS)
+        .count();
+    (matching as f64 >= ra.len() as f64 * LONE_PAIR_MATCH_SHARE).then_some((ra, rb))
 }
 
 async fn fingerprint(
@@ -276,9 +347,12 @@ async fn window(
     out
 }
 
-fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<[f64; 2]>> {
+fn shared_at(
+    window: &[(f64, Option<Vec<u32>>)],
+    find: fn(&Prints) -> Vec<Option<[f64; 2]>>,
+) -> Vec<Option<[f64; 2]>> {
     let prints: Vec<Option<Vec<u32>>> = window.iter().map(|(_, p)| p.clone()).collect();
-    longest_shared(&prints)
+    find(&prints)
         .into_iter()
         .zip(window)
         .map(|(found, (start, _))| found.map(|[s, e]| [s + start, e + start]))
@@ -329,8 +403,8 @@ pub async fn run(
     let windows = (inputs.len() * 2) as f32;
     let done = AtomicUsize::new(0);
     let read = || progress((done.fetch_add(1, Ordering::Relaxed) + 1) as f32 / windows);
-    let heads = shared_at(&window(cfg, &inputs, false, &read).await);
-    let tails = shared_at(&window(cfg, &inputs, true, &read).await);
+    let heads = shared_at(&window(cfg, &inputs, false, &read).await, shared_intros);
+    let tails = shared_at(&window(cfg, &inputs, true, &read).await, longest_shared);
     for ((m, head), tail) in markers.iter_mut().zip(heads).zip(tails) {
         if m.intro.is_none() && head.is_some() {
             m.intro = head;
@@ -475,5 +549,55 @@ mod tests {
         assert_eq!(found[1], None);
         let [start, _] = found[2].expect("b");
         assert!(start.abs() < 0.2, "{start}");
+    }
+
+    fn assert_span(found: Option<[f64; 2]>, start: f64, end: f64) {
+        let [s, e] = found.expect("an intro");
+        assert!(
+            (s - start).abs() < 0.3 && (e - end).abs() < 0.3,
+            "{s} {e}, not {start} {end}"
+        );
+    }
+
+    #[test]
+    fn an_intro_needs_three_episodes() {
+        let song = noise(1, secs(30.0));
+        let a = [song.clone(), noise(2, secs(100.0))].concat();
+        let b = [noise(3, secs(20.0)), song, noise(4, secs(100.0))].concat();
+        let c = noise(5, secs(130.0));
+        assert_eq!(shared_intros(&[Some(a), Some(b), Some(c)]), [None; 3]);
+    }
+
+    #[test]
+    fn duplicates_keep_the_intro_the_season_shares() {
+        let theme = noise(1, secs(20.0));
+        let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
+        let c = [noise(4, secs(10.0)), theme.clone(), noise(5, secs(100.0))].concat();
+        let d = [theme, noise(6, secs(100.0))].concat();
+        let found = shared_intros(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
+        assert_span(found[0], 30.0, 50.0);
+        assert_span(found[1], 30.0, 50.0);
+        assert_span(found[2], 10.0, 30.0);
+        assert_span(found[3], 0.0, 20.0);
+    }
+
+    #[test]
+    fn two_episodes_need_a_dense_match_that_is_not_the_whole_window() {
+        let theme = noise(1, secs(40.0));
+        let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
+        let b = [theme.clone(), noise(4, secs(100.0))].concat();
+        let found = shared_intros(&[Some(a.clone()), Some(b)]);
+        assert_span(found[0], 30.0, 70.0);
+        assert_span(found[1], 0.0, 40.0);
+
+        let mut sparse = theme;
+        for (i, v) in sparse.iter_mut().enumerate() {
+            if i % 5 >= 3 {
+                *v = !*v;
+            }
+        }
+        let c = [sparse, noise(4, secs(100.0))].concat();
+        assert_eq!(shared_intros(&[Some(a.clone()), Some(c)]), [None; 2]);
+        assert_eq!(shared_intros(&[Some(a.clone()), Some(a)]), [None; 2]);
     }
 }
