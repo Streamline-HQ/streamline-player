@@ -33,7 +33,12 @@ export default async (ctx) => {
 
   await jump(ctx, 10);
   await key("c");
-  await wait(800);
+  await wait(400);
+  await app.locator("[data-menu-panel] .opt", { hasText: "English" }).click();
+  await wait(400);
+  await key("c");
+  await shown(ctx);
+  await wait(400);
   await shot("desk-player-cue");
   out.cue = { text: await text(app, ".cue"), bottom: await app.evaluate(() => getComputedStyle(document.querySelector(".cue-wrap")).bottom) };
   await shown(ctx);
