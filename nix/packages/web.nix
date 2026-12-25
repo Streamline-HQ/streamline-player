@@ -36,7 +36,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs) version src;
     inherit pnpm;
     fetcherVersion = 4;
-    hash = "sha256-QUsJ00+KmCHzqeAndg57YruXLsoI7f9CtrpzrnSJ6YU=";
+    hash = "sha256-i4y+zpfjrtJGHeTEVbVV8WKcHVmVsoKKMUG9iFHtGbw=";
   };
 
   # nixpkgs' pnpmConfigHook restores the store index without WAL mode, and
