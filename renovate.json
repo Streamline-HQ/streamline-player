@@ -220,6 +220,39 @@
 			"groupName": "rust"
 		},
 		{
+			"description": "Tauri: the npm API and the Rust crates have to be on the same minor, or `tauri build` refuses both, and gtk, gdk and webkit2gtk have to be the line that tauri links. One PR for all of them, webkit2gtk's major included. The range is a tilde so that no other PR moves the API's minor. After the per-manager groups and the major gate on purpose — the later rule wins.",
+			"matchManagers": [
+				"npm",
+				"cargo"
+			],
+			"matchDepNames": [
+				"@tauri-apps/api",
+				"tauri",
+				"tauri-build",
+				"tauri-plugin",
+				"gtk",
+				"gdk",
+				"webkit2gtk"
+			],
+			"matchUpdateTypes": [
+				"minor",
+				"patch",
+				"digest"
+			],
+			"groupName": "tauri"
+		},
+		{
+			"description": "webkit2gtk numbers a new GTK line as a major. tauri's own major stays gated.",
+			"matchManagers": [
+				"cargo"
+			],
+			"matchDepNames": [
+				"webkit2gtk"
+			],
+			"groupName": "tauri",
+			"dependencyDashboardApproval": false
+		},
+		{
 			"description": "Python follows the locked nixpkgs, with no override (nix/tools/python.nix): renovate-pins.yaml writes .python-version on the nix inputs PR. Left on, pyenv would offer patches nixpkgs does not ship yet.",
 			"matchManagers": [
 				"pyenv"
