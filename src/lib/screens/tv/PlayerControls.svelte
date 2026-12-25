@@ -29,6 +29,7 @@ import { onPlayer, PLAYER_NAME, playbackPort } from "#platform";
 import { focusDefault as focusStageDefault, move } from "#lib/tv/focus.ts";
 import HaltScreen from "#lib/tv/HaltScreen.svelte";
 import { hideBroken, orPoster } from "#lib/ui/img.ts";
+import NextPill from "#lib/ui/NextPill.svelte";
 import "#lib/tv/screen.css";
 import {
 	Activity,
@@ -218,6 +219,7 @@ const isEpisode = $derived(/ S\d+ E\d+$/.test(eyebrow));
 const controlsOn = $derived(controls || (!pb.playing && !pb.buffering) || menu);
 const cardBottom = $derived(controlsOn ? 220 : 50);
 const pct = $derived(pb.duration > 0 ? (shownPosition / pb.duration) * 100 : 0);
+let pill = $state<NextPill>();
 let scrubFocus = $state(false);
 let scrubWidth = $state(0);
 let peekWidth = $state(0);
@@ -716,6 +718,7 @@ function onKey(e: KeyboardEvent) {
 		return;
 	}
 	if (!controlsOn) {
+		pill?.wake();
 		const onCard = (document.activeElement as HTMLElement | null)?.closest(".sl-skip, .sl-upnext");
 		if (onCard && k === "Enter") return;
 		if (onCard && pb.upNextOn && (k === "ArrowLeft" || k === "ArrowRight")) {
@@ -1312,6 +1315,18 @@ onMount(() => {
 				{pb.introOn ? i18n.player_skip_intro() : i18n.player_skip_credits()}
 			</button>
 		</div>
+	{/if}
+
+	{#if pb.sceneOn && next && !pb.halt}
+		<NextPill
+			bind:this={pill}
+			tv
+			controls={controlsOn}
+			label={i18n.player_next_short()}
+			name={i18n.player_next_episode_named({ code: next.code, title: next.title })}
+			bottom={cardBottom}
+			onclick={() => playNext()}
+		/>
 	{/if}
 
 	{#if pb.upNextOn && next}

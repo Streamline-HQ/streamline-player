@@ -14,11 +14,11 @@ use tokio::process::Command;
 use tract_onnx::prelude::*;
 
 use super::{JobError, lower_priority};
-use crate::analysis::Analysis;
+use crate::analysis::{Analysis, SubtitleStream};
 use crate::config::Config;
 
 /// Raised whenever a change can move a segment, so Streamline asks every file again.
-pub const CREDITS_VERSION: u32 = 1;
+pub const CREDITS_VERSION: u32 = 2;
 
 const TAIL_SHARE: f64 = 0.25;
 const MAX_WINDOW_SECS: f64 = 1200.0;
@@ -59,6 +59,12 @@ const RHYTHM_CARD_SECS: usize = 10;
 /// Two stretches this close are one.
 const MERGE_GAP_SECS: usize = 8;
 
+/// A scene playing under the names holds at least this many lines of dialogue: the subtitles'
+/// own credits, one or two lines, show there too.
+const SCENE_MIN_LINES: usize = 3;
+/// Lines further apart than this are not the same scene.
+const SCENE_GAP_SECS: f64 = 30.0;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Candidate {
     pub span: [f64; 2],
@@ -77,6 +83,8 @@ pub struct Credits {
     pub version: u32,
     pub path: String,
     pub credits: Vec<Found>,
+    /// Where people speak while the names go by: scenes to watch, inside the spans of `credits`.
+    pub scenes: Vec<[f64; 2]>,
 }
 
 /// What one second of the tail shows, each in 0..1.
@@ -127,6 +135,9 @@ pub struct Tail {
     pub start: f64,
     pub duration: f64,
     pub seconds: Vec<Second>,
+    /// The spans of the lines of dialogue, from a text subtitle stream.
+    #[serde(default)]
+    pub lines: Vec<(f64, f64)>,
 }
 
 pub async fn run(
@@ -137,12 +148,48 @@ pub async fn run(
     progress: &(dyn Fn(f32) + Send + Sync),
 ) -> Result<Credits, JobError> {
     let candidates = with_chapters(analysis, candidates);
-    let tail = read_tail(cfg, path, analysis, &candidates, progress).await?;
+    let mut tail = read_tail(cfg, path, analysis, &candidates, progress).await?;
+    let credits = segments(&tail, &WEIGHTS, &candidates);
+    if let Some(first) = credits.first()
+        && text_stream(analysis).is_none()
+        && let Some(s) = full_stream(analysis, &IMAGE_CODECS)
+    {
+        let input = cfg.path_map.rewrite(path);
+        tail.lines = image_lines(&cfg.ffprobe(), &input, s.index, first.span[0]).await;
+    }
     Ok(Credits {
         version: CREDITS_VERSION,
         path: path.to_owned(),
-        credits: segments(&tail, &WEIGHTS, &candidates),
+        scenes: scenes(&credits, &tail.lines),
+        credits,
     })
+}
+
+fn scenes(credits: &[Found], lines: &[(f64, f64)]) -> Vec<[f64; 2]> {
+    let mut out = Vec::new();
+    for c in credits {
+        let mut runs: Vec<([f64; 2], usize)> = Vec::new();
+        for &(start, end) in lines {
+            if start < c.span[0] || start >= c.span[1] {
+                continue;
+            }
+            let end = end.min(c.span[1]);
+            match runs.last_mut() {
+                Some((run, count)) if start - run[1] <= SCENE_GAP_SECS => {
+                    // One sentence can be several cues shown at once.
+                    *count += usize::from(start >= run[1]);
+                    run[1] = run[1].max(end);
+                }
+                _ => runs.push(([start, end], 1)),
+            }
+        }
+        out.extend(
+            (runs.into_iter())
+                .filter(|(_, count)| *count >= SCENE_MIN_LINES)
+                .map(|(run, _)| run),
+        );
+    }
+    out
 }
 
 /// The caller's candidates, and the credits a chapter is named after.
@@ -180,6 +227,7 @@ pub async fn read_tail(
         start,
         duration,
         seconds: vec![Second::default(); (duration - start).ceil().max(0.0) as usize],
+        lines: Vec::new(),
     };
     if analysis.video.is_empty() || tail.seconds.is_empty() {
         return Ok(tail);
@@ -216,6 +264,7 @@ pub async fn read_tail(
         progress(((from - start) / (duration - start)) as f32);
     }
     look_around(&mut tail.seconds);
+    tail.lines = cues;
     Ok(tail)
 }
 
@@ -562,17 +611,66 @@ fn sides(patch: &[(usize, usize)]) -> (f64, f64) {
 }
 
 const TEXT_CODECS: [&str; 5] = ["subrip", "ass", "ssa", "webvtt", "mov_text"];
+const IMAGE_CODECS: [&str; 3] = ["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"];
+
+fn full_stream<'a>(analysis: &'a Analysis, codecs: &[&str]) -> Option<&'a SubtitleStream> {
+    let full = |s: &&SubtitleStream| codecs.contains(&s.codec.as_str()) && !s.forced;
+    (analysis.subtitles.iter().filter(full))
+        .find(|s| s.default)
+        .or_else(|| analysis.subtitles.iter().find(full))
+}
+
+fn text_stream(analysis: &Analysis) -> Option<&SubtitleStream> {
+    full_stream(analysis, &TEXT_CODECS)
+}
+
+/// When a subtitle stream made of pictures shows something, from `start` on: what it says is not
+/// read, only when. Like text, a stream that cannot be read only takes the lines away.
+async fn image_lines(ffprobe: &Path, input: &Path, index: u32, start: f64) -> Vec<(f64, f64)> {
+    let mut cmd = Command::new(ffprobe);
+    cmd.args(["-v", "error", "-select_streams", &index.to_string()])
+        .args(["-read_intervals", &format!("{start}%")])
+        .args(["-show_entries", "packet=pts_time,duration_time,size"])
+        .args(["-of", "csv=p=0"])
+        .arg(input);
+    match output(cmd).await {
+        Ok(packets) => parse_packets(&String::from_utf8_lossy(&packets)),
+        Err(e) => {
+            tracing::warn!(stream = index, error = %e, "cannot read subtitles");
+            Vec::new()
+        }
+    }
+}
+
+fn parse_packets(csv: &str) -> Vec<(f64, f64)> {
+    /// A packet that clears the screen holds no picture (30 bytes in PGS).
+    const EMPTY_BYTES: usize = 100;
+    /// For the last picture of a stream that never clears it.
+    const SHOWN_SECS: f64 = 3.0;
+    let packets: Vec<(f64, Option<f64>, usize)> = csv
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(',');
+            let at = fields.next()?.parse().ok()?;
+            let duration = fields.next()?.parse().ok();
+            Some((at, duration, fields.next()?.parse().ok()?))
+        })
+        .collect();
+    (packets.iter().enumerate())
+        .filter(|(_, p)| p.2 > EMPTY_BYTES)
+        .map(|(i, &(at, duration, _))| {
+            let next = packets.get(i + 1).map(|p| p.0);
+            let end = duration.map(|d| at + d).or(next);
+            (at, end.unwrap_or(at + SHOWN_SECS))
+        })
+        .collect()
+}
 
 /// The spans of the tail's lines of dialogue, from one text subtitle stream, the default one first:
 /// every full stream times the same lines, and each read goes through the whole tail. A stream that
 /// cannot be read only takes the lines away: subtitles are a hint, never needed.
 async fn dialogue(ffmpeg: &Path, input: &Path, analysis: &Analysis, start: f64) -> Vec<(f64, f64)> {
-    let text =
-        |s: &&crate::analysis::SubtitleStream| TEXT_CODECS.contains(&s.codec.as_str()) && !s.forced;
-    let Some(s) = (analysis.subtitles.iter().filter(text))
-        .find(|s| s.default)
-        .or_else(|| analysis.subtitles.iter().find(text))
-    else {
+    let Some(s) = text_stream(analysis) else {
         return Vec::new();
     };
     let mut cmd = Command::new(ffmpeg);
@@ -660,6 +758,7 @@ mod tests {
             start: 1000.0,
             duration: 1000.0 + seconds.len() as f64,
             seconds,
+            lines: Vec::new(),
         }
     }
 
@@ -754,6 +853,54 @@ mod tests {
         let s = [vec![film(); 60], vec![rolling(); 60]].concat();
         let found = segments(&tail(s), &WEIGHTS, &hint);
         assert_eq!(found[0].source, "chapters");
+    }
+
+    fn credits_at(start: f64, end: f64) -> Found {
+        Found {
+            span: [start, end],
+            source: "signal".into(),
+            confidence: 0.9,
+        }
+    }
+
+    #[test]
+    fn people_speaking_under_the_names_are_a_scene() {
+        let credits = [credits_at(198.0, 225.7)];
+        let lines = [
+            (191.9, 193.7),
+            (193.9, 197.9),
+            (199.1, 201.1),
+            (201.3, 203.7),
+            (212.9, 214.9),
+            (219.5, 220.5),
+        ];
+        assert_eq!(scenes(&credits, &lines), [[199.1, 220.5]]);
+        assert!(scenes(&[], &lines).is_empty());
+    }
+
+    #[test]
+    fn the_credits_of_the_subtitles_are_not_a_scene() {
+        let credits = [credits_at(100.0, 400.0)];
+        assert!(scenes(&credits, &[(390.0, 392.0), (392.0, 395.0)]).is_empty());
+        let at_once = [
+            (390.0, 395.0),
+            (390.0, 395.0),
+            (391.0, 395.0),
+            (391.0, 395.0),
+        ];
+        assert!(scenes(&credits, &at_once).is_empty());
+        let apart = [(110.0, 112.0), (200.0, 202.0), (300.0, 302.0)];
+        assert!(scenes(&credits, &apart).is_empty());
+    }
+
+    #[test]
+    fn a_picture_subtitle_lasts_until_the_next_packet() {
+        let csv = "197.946000,N/A,30\n199.114000,N/A,4144\n201.116000,N/A,30\n\
+                   201.300000,1.500000,3681\n219.500000,N/A,2982\n";
+        assert_eq!(
+            parse_packets(csv),
+            [(199.114, 201.116), (201.3, 202.8), (219.5, 222.5)]
+        );
     }
 
     fn answer(patches: &[(std::ops::Range<usize>, std::ops::Range<usize>)]) -> Vec<f32> {

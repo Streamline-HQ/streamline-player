@@ -405,6 +405,8 @@
 	"player_more_like_this": "Titres similaires",
 	"player_mute": "Couper le son",
 	"player_next_episode": "Épisode suivant",
+	"player_next_episode_named": "Épisode suivant, {code}, {title}",
+	"player_next_short": "Suivant",
 	"player_next_starts_when_filled": "L’épisode suivant démarre quand la barre est pleine",
 	"player_night_later": "Bientôt",
 	"player_night_mode": "Mode nuit",

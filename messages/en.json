@@ -405,6 +405,8 @@
 	"player_more_like_this": "More like this",
 	"player_mute": "Mute",
 	"player_next_episode": "Next episode",
+	"player_next_episode_named": "Next episode, {code}, {title}",
+	"player_next_short": "Next",
 	"player_next_starts_when_filled": "Next episode starts when this fills",
 	"player_night_later": "Later",
 	"player_night_mode": "Night mode",

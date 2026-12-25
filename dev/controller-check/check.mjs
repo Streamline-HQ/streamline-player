@@ -111,7 +111,7 @@ eq(
 	end();
 }
 
-const creditsPort = (credits) => ({
+const creditsPort = (credits, scenes) => ({
 	playerName: "mpv",
 	command: async (cmd) => (cmd === "stats" ? {} : null),
 	on: async () => () => {},
@@ -124,7 +124,7 @@ const creditsPort = (credits) => ({
 	sessionInfo: async () => ({ speed: null }),
 	stopSession: async () => {},
 	heartbeat: async () => {},
-	mediaTracks: async () => tracks({ intro: null, credits }),
+	mediaTracks: async () => tracks({ intro: null, credits, scenes }),
 	mediaText: async () => "",
 });
 
@@ -140,18 +140,24 @@ const creditsPort = (credits) => ({
 
 	pb.position = 150;
 	eq(pb.creditsOn, true, "no skip button inside the first credits");
+	eq(pb.sceneOn, false, "the next pill showed over plain credits");
 	eq(pb.upNextOn, false, "up next showed over a scene still to come");
 	pb.skip();
 	eq(pb.position, 200, "skip did not land on the scene after the first credits");
 
 	pb.position = 230;
 	eq(pb.creditsOn, false, "the scene between the credits counted as credits");
+	eq(pb.sceneOn, true, "no next pill during the scene between the credits");
 
 	pb.position = 300;
 	pb.skip();
 	eq(pb.position, 400, "skip passed the stinger after the last credits");
 	eq(finished, 0, "skip ended the title before its stinger");
 	eq(pb.creditsAt, 410, "up next did not fall back to the very end");
+	pb.position = 405;
+	eq(pb.sceneOn, true, "no next pill during the stinger");
+	pb.position = 412;
+	eq(pb.sceneOn, false, "the next pill stayed beside the up next card");
 	await pb.exit();
 	end();
 }
@@ -168,6 +174,60 @@ const creditsPort = (credits) => ({
 	pb.position = 320;
 	pb.skip();
 	eq(finished, 1, "skip in the last credits did not finish the title");
+	end();
+}
+
+// A scene under the names: the pill from the first name to the last line, then the card, and autoplay counts from there.
+{
+	prefs.autoplay = true;
+	let next = 0;
+	const item = { mediaId: "m", titleName: "T", anime: false, start: 0, onEnd: () => next++ };
+	const pb = new Playback(creditsPort([[300, 420]], [[310, 330], [340, 360]]), item);
+	const end = pb.begin();
+	await flush();
+	pb.duration = 420;
+	pb.position = 290;
+	eq(pb.sceneOn, false, "the next pill showed before the credits");
+	pb.position = 302;
+	eq(pb.sceneOn, true, "no next pill with a scene still to come");
+	eq(pb.creditsOn, false, "the skip button showed beside the next pill");
+	pb.seekTo(355);
+	eq(pb.upNextOn, false, "up next showed over the scene");
+	eq(next, 0, "autoplay cut the scene");
+	pb.seekTo(362);
+	eq(pb.sceneOn, false, "the next pill outlived the scene");
+	eq(pb.upNextOn, true, "no up next once only credits are left");
+	eq(next, 0, "autoplay did not wait for the card");
+	pb.seekTo(371);
+	eq(next, 1, "autoplay did not follow the card");
+	await pb.exit();
+	end();
+}
+
+// A scene lasting until the file ends leaves no time for the card: the title plays to its end.
+{
+	let next = 0;
+	const item = { mediaId: "m", titleName: "T", anime: false, start: 0, onEnd: () => next++ };
+	const pb = new Playback(creditsPort([[195, 221.9]], [[198, 218.5]]), item);
+	const end = pb.begin();
+	await flush();
+	pb.duration = 222;
+	pb.seekTo(221.5);
+	eq(next, 0, "autoplay cut the last seconds");
+	await pb.exit();
+	end();
+}
+
+// A film has nothing next: its credits keep the skip button, scene or not.
+{
+	const pb = new Playback(creditsPort([[300, 420]], [[310, 360]]), { mediaId: "m", titleName: "T", anime: false, start: 0 });
+	const end = pb.begin();
+	await flush();
+	pb.duration = 420;
+	pb.position = 320;
+	eq(pb.sceneOn, false, "a film got a next pill");
+	eq(pb.creditsOn, true, "a film lost its skip button");
+	await pb.exit();
 	end();
 }
 process.exit(0);

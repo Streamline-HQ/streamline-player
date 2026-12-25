@@ -83,6 +83,7 @@ import StatsPanel from "#lib/ui/StatsPanel.svelte";
 import Stepper from "#lib/ui/Stepper.svelte";
 import SubtitleStyle from "#lib/ui/SubtitleStyle.svelte";
 import Tip from "#lib/ui/Tip.svelte";
+import NextPill from "#lib/ui/NextPill.svelte";
 import UpNextCard from "#lib/ui/UpNextCard.svelte";
 import {
 	adminScan,
@@ -1211,6 +1212,16 @@ const labels = {
 			bottom={cardBottom}
 			onclick={() => pb.skip()}
 		/>
+
+		{#if pb.sceneOn && view.next && !pb.halt}
+			<NextPill
+				controls={controlsOn}
+				label={i18n.player_next_short()}
+				name={i18n.player_next_episode_named({ code: view.next.code, title: view.next.title })}
+				bottom={cardBottom}
+				onclick={goNext}
+			/>
+		{/if}
 
 		{#if pb.upNextOn && view.next && !pb.halt}
 			<UpNextCard

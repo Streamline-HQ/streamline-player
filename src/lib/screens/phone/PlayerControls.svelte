@@ -46,6 +46,7 @@ import SkipButton from "#lib/ui/SkipButton.svelte";
 import StatsPanel from "#lib/ui/StatsPanel.svelte";
 import Stepper from "#lib/ui/Stepper.svelte";
 import SubtitleStyle from "#lib/ui/SubtitleStyle.svelte";
+import NextPill from "#lib/ui/NextPill.svelte";
 import UpNextCard from "#lib/ui/UpNextCard.svelte";
 import { adminScan, canDownload, playbackPort } from "#platform";
 
@@ -133,6 +134,8 @@ const upNextFrac = $derived(
 );
 const skipOn = $derived(((pb.introOn && !prefs.autoSkip) || pb.creditsOn) && !pb.ended && !pb.halt);
 const cardBottom = $derived(showBar ? CARD_BOTTOM.shown : CARD_BOTTOM.hidden);
+// Clear of the time left at the end of the bar.
+const pillBottom = $derived(cardBottom + (showBar ? 20 : 0));
 const cueBottom = $derived(showBar ? CUE_BOTTOM.shown : CUE_BOTTOM.hidden);
 
 export function show() {
@@ -724,6 +727,16 @@ const labels = $derived({
 			bottom={cardBottom}
 			onclick={() => pb.skip()}
 		/>
+
+		{#if pb.sceneOn && view.next && !pb.halt}
+			<NextPill
+				controls={showBar}
+				label={i18n.player_next_short()}
+				name={i18n.player_next_episode_named({ code: view.next.code, title: view.next.title })}
+				bottom={pillBottom}
+				onclick={onnext}
+			/>
+		{/if}
 
 		{#if pb.upNextOn && view.next && !pb.halt}
 			<UpNextCard

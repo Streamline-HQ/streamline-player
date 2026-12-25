@@ -170,12 +170,12 @@ export class Playback {
 		const credits = this.tracks?.markers.credits ?? [];
 		return credits.find(([start, end]) => this.position >= start && this.position < end) ?? null;
 	});
-	// The card waits for credits that run to the end: a scene after them is part of the episode. Without such credits
-	// it shows for the very end only, so no episode ending gets cut.
+	// The card waits for credits that run to the end, and for the last scene playing under them: a scene is part of the
+	// episode. Without such credits it shows for the very end only, so no episode ending gets cut.
 	readonly creditsAt = $derived.by(() => {
 		if (this.duration <= 0) return null;
 		const last = this.tracks?.markers.credits.at(-1);
-		if (last && last[1] >= this.duration - END_SLACK_SECS) return last[0];
+		if (last && last[1] >= this.duration - END_SLACK_SECS) return this.#sceneEnd(last) ?? last[0];
 		return this.#item.onEnd ? this.duration - UP_NEXT_SECS : null;
 	});
 	readonly upNextOn = $derived.by(
@@ -186,8 +186,17 @@ export class Playback {
 			!this.upNextDismissed &&
 			!this.ended,
 	);
+	/** A scene plays under, between or after the credits, or is still to come under these ones. */
+	readonly sceneOn = $derived.by(() => {
+		const first = this.tracks?.markers.credits[0];
+		if (!this.#item.onEnd || this.ended || !first || this.position < first[0]) return false;
+		if (this.creditsAt === null || this.position >= this.creditsAt) return false;
+		if (!this.#credits) return true;
+		const end = this.#sceneEnd(this.#credits);
+		return end !== null && this.position < end;
+	});
 	readonly creditsOn = $derived(
-		!!this.#credits && !this.upNextOn && this.position < this.duration - 1,
+		!!this.#credits && !this.upNextOn && !this.sceneOn && this.position < this.duration - 1,
 	);
 	readonly chapterName = $derived(
 		this.tracks?.chapters.findLast((c) => this.position >= c.start)?.title ?? "",
@@ -299,6 +308,11 @@ export class Playback {
 	#cmd(cmd: PlayerCommand, args?: Record<string, unknown>) {
 		if (cmd === "seek" || cmd === "load") this.#newStallEvidence();
 		return this.#port.command(cmd, args);
+	}
+
+	#sceneEnd([from, to]: [number, number]) {
+		const scenes = this.tracks?.markers.scenes ?? [];
+		return scenes.findLast(([start]) => start >= from && start < to)?.[1] ?? null;
 	}
 
 	#newStallEvidence() {

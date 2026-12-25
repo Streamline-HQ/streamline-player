@@ -1862,7 +1862,7 @@ components:
       nullable: true
     CreditsSpan:
       type: array
-      description: Start and end, in seconds, of one stretch of credits.
+      description: Start and end, in seconds, of one stretch of credits, or of one scene under them.
       minItems: 2
       maxItems: 2
       items: { type: number }
@@ -1894,7 +1894,7 @@ components:
               title: { type: string }
         markers:
           type: object
-          required: [intro, credits]
+          required: [intro, credits, scenes]
           properties:
             intro: { $ref: "#/components/schemas/Span" }
             credits:
@@ -1902,6 +1902,12 @@ components:
               description: >-
                 Every stretch of credits, sorted and apart, each at least 15 s long. A scene between two
                 of them, or after the last one when it ends before the file does, is part of the title.
+              items: { $ref: "#/components/schemas/CreditsSpan" }
+            scenes:
+              type: array
+              description: >-
+                Every scene playing under the credits, sorted and apart, each inside one of `credits`.
+                The next episode waits for the last of them.
               items: { $ref: "#/components/schemas/CreditsSpan" }
         audio:
           type: array

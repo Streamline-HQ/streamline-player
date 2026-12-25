@@ -104,7 +104,12 @@ export type Tracks = {
 		dv?: unknown;
 	} | null;
 	chapters: { start: number; end: number; title: string }[];
-	markers: { intro: [number, number] | null; credits: [number, number][] };
+	markers: {
+		intro: [number, number] | null;
+		credits: [number, number][];
+		/** Missing from a download saved before scenes were found. */
+		scenes?: [number, number][];
+	};
 	audio: AudioTrack[];
 	subtitles: SubTrack[];
 	fonts: string[];
