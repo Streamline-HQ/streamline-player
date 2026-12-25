@@ -1,4 +1,4 @@
-import { jump, mockArgs, open, prepare, shown, target, text } from "./player-lib.mjs";
+import { clickInPlace, jump, mockArgs, open, prepare, target, text } from "./player-lib.mjs";
 
 // A scene under the end credits: a small pill in place of the up next card, which fades, comes back with the controls and
 // gives way to the card once only credits are left.
@@ -42,10 +42,11 @@ export default async (ctx) => {
   await wait(800);
   out.after = await see();
   await shot("desk-player-scene-card");
+  await app.mouse.move(600, 300);
+  await jump(ctx, 2790);
+  await wait(3600);
   await jump(ctx, 2920);
-  await wait(500);
-  await shown(ctx);
-  await app.locator(".slot .next").click();
+  await clickInPlace(ctx, app.locator(".slot .next"));
   await wait(1500);
   out.next = await app.evaluate(() => location.pathname + location.search);
   return out;

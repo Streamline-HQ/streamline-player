@@ -1,6 +1,7 @@
 <script lang="ts">
 import { Play } from "@lucide/svelte";
 import { hideBroken, orPoster } from "#lib/ui/img.ts";
+import { steady } from "#lib/ui/steady.svelte.ts";
 
 let {
 	code,
@@ -31,9 +32,11 @@ let {
 	onplay: () => void;
 	oncredits: () => void;
 } = $props();
+
+const place = steady(() => bottom);
 </script>
 
-<div class="card up" style:bottom="{bottom}px">
+<div class="card up" style:bottom="{place.bottom}px" {@attach place.attach}>
 	<div class="art">
 		<img
 			src={still}

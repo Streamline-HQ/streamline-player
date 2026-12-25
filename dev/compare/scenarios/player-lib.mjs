@@ -48,3 +48,11 @@ export const shown = async ({ app, wait }) => {
   await app.mouse.move(720, 460);
   await wait(500);
 };
+// The bar comes up as the mouse arrives, and the button has to be there still for the click.
+export const clickInPlace = async ({ app, wait }, locator) => {
+  const box = await locator.boundingBox();
+  const at = [box.x + box.width / 2, box.y + box.height / 2];
+  await app.mouse.move(...at);
+  await wait(300);
+  await app.mouse.click(...at);
+};

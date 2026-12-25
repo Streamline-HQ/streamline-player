@@ -1,6 +1,7 @@
 <script lang="ts">
 import { ChevronRight } from "@lucide/svelte";
 import { onMount } from "svelte";
+import { steady } from "#lib/ui/steady.svelte.ts";
 
 let {
 	controls,
@@ -20,6 +21,8 @@ let {
 
 const SHOWN_MS = 6000;
 
+const place = steady(() => bottom);
+
 let fresh = $state(true);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -35,7 +38,13 @@ onMount(() => {
 });
 </script>
 
-<div class="slot" class:tv class:on={controls || fresh} style:bottom="{bottom}px">
+<div
+	class="slot"
+	class:tv
+	class:on={controls || fresh}
+	style:bottom="{place.bottom}px"
+	{@attach place.attach}
+>
 	<button type="button" class="next" data-tv={tv ? "1" : undefined} aria-label={name} {onclick}>
 		<span class="touch" aria-hidden="true"></span>{label}
 		<ChevronRight size={14} strokeWidth={2.2} aria-hidden="true" />

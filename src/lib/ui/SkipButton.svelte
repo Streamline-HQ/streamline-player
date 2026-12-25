@@ -1,5 +1,6 @@
 <script lang="ts">
 import { ChevronsRight } from "@lucide/svelte";
+import { steady } from "#lib/ui/steady.svelte.ts";
 
 let {
 	on,
@@ -7,6 +8,8 @@ let {
 	bottom,
 	onclick,
 }: { on: boolean; label: string; bottom: number; onclick: () => void } = $props();
+
+const place = steady(() => bottom);
 
 const pop = (_: Element) => ({
 	duration: 240,
@@ -16,7 +19,7 @@ const pop = (_: Element) => ({
 </script>
 
 {#if on}
-	<div class="slot" style:bottom="{bottom}px" transition:pop>
+	<div class="slot" style:bottom="{place.bottom}px" transition:pop {@attach place.attach}>
 		<button type="button" class="skip" {onclick}>
 			<ChevronsRight size={18} strokeWidth={2} />{label}
 		</button>

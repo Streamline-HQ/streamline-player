@@ -2,7 +2,7 @@
 // per chapter, the control row in the design's order; controls and cursor hide after 3.2 s and a move brings them back;
 // pause shows the card; a click on the picture toggles; scrub hover and click seek; volume and mute reach the player;
 // skip intro, up next and watch credits; the subtitle lift follows the controls; Back ends the session.
-import { bar, CHAPTERS, fake, jump, mockArgs, open, prepare, shown, stage, target, text, where } from "./player-lib.mjs";
+import { bar, CHAPTERS, clickInPlace, fake, jump, mockArgs, open, prepare, shown, stage, target, text, where } from "./player-lib.mjs";
 
 export { mockArgs, target };
 
@@ -75,11 +75,12 @@ export default async (ctx) => {
   await app.locator(".vol .mute").click();
   await wait(300);
 
-  await jump(ctx, 40);
   await app.mouse.move(600, 420);
+  await jump(ctx, 40);
   await wait(900);
   out.skip = await text(app, ".slot");
-  await app.getByRole("button", { name: "Skip intro" }).click();
+  await wait(3600);
+  await clickInPlace(ctx, app.getByRole("button", { name: "Skip intro" }));
   await wait(600);
   out.afterSkip = Math.round((await fake(app)).pos);
 
@@ -88,9 +89,10 @@ export default async (ctx) => {
   await wait(900);
   await shot("desk-player-upnext");
   out.upNext = await text(app, ".up");
-  await app.getByRole("button", { name: "Watch credits" }).click();
+  await wait(3600);
+  await clickInPlace(ctx, app.getByRole("button", { name: "Watch credits" }));
   await wait(500);
-  out.upNextAfter = await app.locator(".up").count();
+  out.upNextAfter = { cards: await app.locator(".up").count(), pos: Math.round((await fake(app)).pos) };
 
   await app.mouse.move(600, 400);
   await wait(300);
