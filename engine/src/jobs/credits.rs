@@ -6,14 +6,13 @@
 //! from their rhythm, as long as the subtitles say that nobody speaks meanwhile.
 
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
 
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tract_onnx::prelude::*;
 
-use super::{JobError, lower_priority};
+use super::{JobError, output};
 use crate::analysis::{Analysis, SubtitleStream};
 use crate::config::Config;
 
@@ -424,18 +423,6 @@ async fn frames(ffmpeg: &Path, input: &Path, from: f64, length: f64) -> Result<V
             "-",
         ]);
     output(cmd).await
-}
-
-async fn output(mut cmd: Command) -> Result<Vec<u8>, JobError> {
-    lower_priority(&mut cmd);
-    let out = cmd.stdin(Stdio::null()).kill_on_drop(true).output().await?;
-    if !out.status.success() {
-        return Err(JobError::Ffmpeg {
-            index: 0,
-            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        });
-    }
-    Ok(out.stdout)
 }
 
 static TEXT: LazyLock<Result<Arc<TypedRunnableModel>, String>> = LazyLock::new(|| {

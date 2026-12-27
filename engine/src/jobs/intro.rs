@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Serialize;
 use tokio::process::Command;
 
-use super::{JobError, lower_priority};
+use super::pictures::{Pictures, shown_from};
+use super::{JobError, output};
 use crate::analysis::{Analysis, Chapter};
 use crate::config::Config;
 
@@ -189,55 +189,91 @@ fn seconds(span: &Span) -> [f64; 2] {
     [span.start as f64 * ITEM_SECS, span.end as f64 * ITEM_SECS]
 }
 
+/// A segment one episode shares with another.
+#[derive(Debug, Clone)]
+struct Shared {
+    span: Span,
+    with: usize,
+    /// How many items later than in the other one it comes.
+    later: isize,
+}
+
 /// For each fingerprint, the segments it shares with the others, longest first.
-fn shared_spans(prints: &Prints) -> Vec<Vec<Span>> {
+fn shared_spans(prints: &Prints) -> Vec<Vec<Shared>> {
     let mut spans = vec![Vec::new(); prints.len()];
     for (i, a) in prints.iter().enumerate() {
         let Some(a) = a else { continue };
         for (j, b) in prints.iter().enumerate().skip(i + 1) {
             let Some(b) = b else { continue };
             if let Some((ra, rb)) = shared_segment(a, b) {
-                spans[i].push(ra);
-                spans[j].push(rb);
+                let [for_a, for_b] = both_ways(i, ra, j, rb);
+                spans[i].push(for_a);
+                spans[j].push(for_b);
             }
         }
     }
     for list in &mut spans {
-        list.sort_by_key(|r| std::cmp::Reverse(r.len()));
+        list.sort_by_key(|s| std::cmp::Reverse(s.span.len()));
     }
     spans
 }
 
-/// For each fingerprint, the longest segment two other episodes share with it, in seconds. One
-/// pair proves nothing in a season, where two episodes can hold the same song or be the same file
-/// under two numbers.
-pub fn season_segments(prints: &Prints) -> Vec<Option<[f64; 2]>> {
+fn both_ways(i: usize, a: Span, j: usize, b: Span) -> [Shared; 2] {
+    let later = a.start as isize - b.start as isize;
+    [(a, j, later), (b, i, -later)].map(|(span, with, later)| Shared { span, with, later })
+}
+
+/// What a season shares, in one of its episodes.
+#[derive(Debug, Clone, PartialEq)]
+struct Segment {
+    span: [f64; 2],
+    /// The episodes that share it, and how many seconds later than in each it comes.
+    with: Vec<(usize, f64)>,
+}
+
+/// For each fingerprint, the longest segment two other episodes share with it. One pair proves
+/// nothing in a season, where two episodes can hold the same song or be the same file under two
+/// numbers.
+fn season_segments(prints: &Prints) -> Vec<Option<Segment>> {
     let readable: Vec<usize> = (0..prints.len()).filter(|i| prints[*i].is_some()).collect();
     if let [i, j] = readable[..] {
         let mut found = vec![None; prints.len()];
         if let (Some(a), Some(b)) = (&prints[i], &prints[j])
             && let Some((ra, rb)) = lone_pair_segment(a, b)
         {
-            found[i] = Some(seconds(&ra));
-            found[j] = Some(seconds(&rb));
+            let [for_a, for_b] = both_ways(i, ra, j, rb);
+            found[i] = Some(segment(&for_a.span, std::slice::from_ref(&for_a)));
+            found[j] = Some(segment(&for_b.span, std::slice::from_ref(&for_b)));
         }
         return found;
     }
     shared_spans(prints)
         .iter()
-        .map(|spans| {
-            spans
+        .map(|shared| {
+            shared
                 .iter()
                 .enumerate()
-                .find(|(at, span)| {
-                    spans
+                .find(|(at, s)| {
+                    shared
                         .iter()
                         .enumerate()
-                        .any(|(other, o)| other != *at && covers_half(o, span))
+                        .any(|(other, o)| other != *at && covers_half(&o.span, &s.span))
                 })
-                .map(|(_, span)| seconds(span))
+                .map(|(_, s)| segment(&s.span, shared))
         })
         .collect()
+}
+
+/// The segment over `span`, with the episodes sharing about that: one that shares much more is the
+/// same episode under another number, and would share the scene before an intro too.
+fn segment(span: &Span, shared: &[Shared]) -> Segment {
+    Segment {
+        span: seconds(span),
+        with: (shared.iter())
+            .filter(|s| covers_half(&s.span, span) && covers_half(span, &s.span))
+            .map(|s| (s.with, s.later as f64 * ITEM_SECS))
+            .collect(),
+    }
 }
 
 fn covers_half(other: &Span, span: &Span) -> bool {
@@ -288,16 +324,8 @@ async fn fingerprint(
             "raw",
             "-",
         ]);
-    lower_priority(&mut cmd);
-    let out = cmd.stdin(Stdio::null()).kill_on_drop(true).output().await?;
-    if !out.status.success() {
-        return Err(JobError::Ffmpeg {
-            index: 0,
-            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        });
-    }
-    Ok(out
-        .stdout
+    Ok(output(cmd)
+        .await?
         .as_chunks::<4>()
         .0
         .iter()
@@ -339,13 +367,62 @@ async fn window(
     out
 }
 
-fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<[f64; 2]>> {
+fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<Segment>> {
     let prints: Vec<Option<Vec<u32>>> = window.iter().map(|(_, p)| p.clone()).collect();
     season_segments(&prints)
         .into_iter()
         .zip(window)
-        .map(|(found, (start, _))| found.map(|[s, e]| [s + start, e + start]))
+        .map(|(found, (start, _))| {
+            found.map(|mut s| {
+                s.span = s.span.map(|at| at + start);
+                for (with, later) in &mut s.with {
+                    *later += start - window[*with].0;
+                }
+                s
+            })
+        })
         .collect()
+}
+
+/// Moves the start of each wanted segment to where the title sequence shows. An episode whose
+/// pictures can't be read keeps the start its sound gives.
+async fn show_from_pictures(
+    cfg: &Config,
+    inputs: &[Option<(std::path::PathBuf, f64)>],
+    heads: &mut [Option<Segment>],
+    wanted: &[bool],
+) {
+    let mut read: Vec<bool> = wanted.to_vec();
+    read.resize(heads.len(), false);
+    for (head, _) in heads.iter().zip(wanted).filter(|(_, wanted)| **wanted) {
+        for (with, _) in head.iter().flat_map(|h| &h.with) {
+            read[*with] = true;
+        }
+    }
+    let mut pictures: Vec<Option<Pictures>> = Vec::with_capacity(heads.len());
+    for ((input, head), read) in inputs.iter().zip(heads.iter()).zip(read) {
+        let (Some((path, _)), Some(head), true) = (input, head, read) else {
+            pictures.push(None);
+            continue;
+        };
+        pictures.push(
+            Pictures::around(&cfg.ffmpeg(), path, head.span[0])
+                .await
+                .inspect_err(|e| {
+                    tracing::warn!(path = %path.display(), error = %e, "cannot read an intro's pictures");
+                })
+                .ok(),
+        );
+    }
+    for (i, head) in heads.iter_mut().enumerate() {
+        let (Some(head), Some(own)) = (head, &pictures[i]) else {
+            continue;
+        };
+        let others: Vec<(f64, &Pictures)> = (head.with.iter())
+            .filter_map(|(with, later)| Some((*later, pictures[*with].as_ref()?)))
+            .collect();
+        head.span[0] = shown_from(head.span[0], own, &others);
+    }
 }
 
 /// A season's markers, in the order of `paths`. A file that can't be read gets no markers and
@@ -392,15 +469,17 @@ pub async fn run(
     let windows = (inputs.len() * 2) as f32;
     let done = AtomicUsize::new(0);
     let read = || progress((done.fetch_add(1, Ordering::Relaxed) + 1) as f32 / windows);
-    let heads = shared_at(&window(cfg, &inputs, false, &read).await);
+    let mut heads = shared_at(&window(cfg, &inputs, false, &read).await);
+    let wanted: Vec<bool> = markers.iter().map(|m| m.intro.is_none()).collect();
+    show_from_pictures(cfg, &inputs, &mut heads, &wanted).await;
     let tails = shared_at(&window(cfg, &inputs, true, &read).await);
     for ((m, head), tail) in markers.iter_mut().zip(heads).zip(tails) {
         if m.intro.is_none() && head.is_some() {
-            m.intro = head;
+            m.intro = head.map(|h| h.span);
             m.source = Some(Source::Fingerprint);
         }
         if m.credits.is_none() && tail.is_some() {
-            m.credits = tail;
+            m.credits = tail.map(|t| t.span);
             m.credits_source = Some(Source::Fingerprint);
         }
     }
@@ -529,7 +608,7 @@ mod tests {
         let theme = noise(1, secs(40.0));
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let b = [theme.clone(), noise(4, secs(100.0))].concat();
-        let found = season_segments(&[Some(a), None, Some(b)]);
+        let found = season_spans(&[Some(a), None, Some(b)]);
         let [start, end] = found[0].expect("a");
         assert!(
             (start - 30.0).abs() < 0.2 && (end - 70.0).abs() < 0.2,
@@ -538,6 +617,11 @@ mod tests {
         assert_eq!(found[1], None);
         let [start, _] = found[2].expect("b");
         assert!(start.abs() < 0.2, "{start}");
+    }
+
+    fn season_spans(prints: &Prints) -> Vec<Option<[f64; 2]>> {
+        let found = season_segments(prints);
+        found.into_iter().map(|s| s.map(|s| s.span)).collect()
     }
 
     fn assert_span(found: Option<[f64; 2]>, start: f64, end: f64) {
@@ -554,7 +638,7 @@ mod tests {
         let a = [song.clone(), noise(2, secs(100.0))].concat();
         let b = [noise(3, secs(20.0)), song, noise(4, secs(100.0))].concat();
         let c = noise(5, secs(130.0));
-        assert_eq!(season_segments(&[Some(a), Some(b), Some(c)]), [None; 3]);
+        assert_eq!(season_spans(&[Some(a), Some(b), Some(c)]), [None; 3]);
     }
 
     #[test]
@@ -563,7 +647,7 @@ mod tests {
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let c = [noise(4, secs(10.0)), theme.clone(), noise(5, secs(100.0))].concat();
         let d = [theme, noise(6, secs(100.0))].concat();
-        let found = season_segments(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
+        let found = season_spans(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
         assert_span(found[0], 30.0, 50.0);
         assert_span(found[1], 30.0, 50.0);
         assert_span(found[2], 10.0, 30.0);
@@ -571,11 +655,27 @@ mod tests {
     }
 
     #[test]
+    fn a_segment_names_the_episodes_sharing_it_but_not_a_duplicate() {
+        let theme = noise(1, secs(20.0));
+        let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
+        let c = [noise(4, secs(10.0)), theme.clone(), noise(5, secs(100.0))].concat();
+        let d = [theme, noise(6, secs(100.0))].concat();
+        let found = season_segments(&[Some(a.clone()), Some(a), Some(c), Some(d)]);
+        let mut with = found[0].clone().expect("a segment").with;
+        with.sort_by_key(|(with, _)| *with);
+        let [(2, over_c), (3, over_d)] = with[..] else {
+            panic!("{with:?}")
+        };
+        assert!((over_c - 20.0).abs() < 0.3, "{over_c}");
+        assert!((over_d - 30.0).abs() < 0.3, "{over_d}");
+    }
+
+    #[test]
     fn two_episodes_need_a_dense_match_that_is_not_the_whole_window() {
         let theme = noise(1, secs(40.0));
         let a = [noise(2, secs(30.0)), theme.clone(), noise(3, secs(100.0))].concat();
         let b = [theme.clone(), noise(4, secs(100.0))].concat();
-        let found = season_segments(&[Some(a.clone()), Some(b)]);
+        let found = season_spans(&[Some(a.clone()), Some(b)]);
         assert_span(found[0], 30.0, 70.0);
         assert_span(found[1], 0.0, 40.0);
 
@@ -586,7 +686,7 @@ mod tests {
             }
         }
         let c = [sparse, noise(4, secs(100.0))].concat();
-        assert_eq!(season_segments(&[Some(a.clone()), Some(c)]), [None; 2]);
-        assert_eq!(season_segments(&[Some(a.clone()), Some(a)]), [None; 2]);
+        assert_eq!(season_spans(&[Some(a.clone()), Some(c)]), [None; 2]);
+        assert_eq!(season_spans(&[Some(a.clone()), Some(a)]), [None; 2]);
     }
 }

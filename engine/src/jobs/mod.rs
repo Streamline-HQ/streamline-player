@@ -2,11 +2,13 @@ pub mod callback;
 pub mod credits;
 pub mod download;
 pub mod intro;
+pub mod pictures;
 pub mod subtitles;
 pub mod trickplay;
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Component, Path, PathBuf};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -200,6 +202,19 @@ pub fn lower_priority(cmd: &mut Command) {
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
         cmd.creation_flags(BELOW_NORMAL_PRIORITY_CLASS);
     }
+}
+
+/// Runs a background ffmpeg or ffprobe to its end, for what it writes on its output.
+async fn output(mut cmd: Command) -> Result<Vec<u8>, JobError> {
+    lower_priority(&mut cmd);
+    let out = cmd.stdin(Stdio::null()).kill_on_drop(true).output().await?;
+    if !out.status.success() {
+        return Err(JobError::Ffmpeg {
+            index: 0,
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        });
+    }
+    Ok(out.stdout)
 }
 
 struct Entry {

@@ -1304,6 +1304,80 @@ async fn intro_job_finds_the_shared_intro_and_credits_of_a_season() {
     near(&result[2]["credits"][0], 130.0);
 }
 
+/// The sound of `make_episode`, under a scene of its own (a white box at `scene`) until `titles`,
+/// then colour bars until `after`, then the scene again.
+fn make_filmed_episode(path: &Path, segments: &[(u32, u32)], scene: &str, titles: u32, after: u32) {
+    let sound = path.with_extension("sound.mkv");
+    make_episode(&sound, segments, None);
+    let secs: u32 = segments.iter().map(|(_, secs)| secs).sum();
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-nostdin", "-y", "-hide_banner", "-loglevel", "error", "-i"])
+        .arg(&sound)
+        .args(["-f", "lavfi", "-i"])
+        .arg(format!(
+            "color=black:s=160x90:r=10:d={secs},drawbox={scene}:color=white:t=fill"
+        ))
+        .args(["-f", "lavfi", "-i"])
+        .arg(format!("smptebars=s=160x90:r=10:d={secs}"))
+        .args(["-filter_complex"])
+        .arg(format!(
+            "[1:v][2:v]overlay=enable='between(t,{titles},{after})'[v]"
+        ))
+        .args(["-map", "[v]", "-map", "0:a", "-c:a", "copy"])
+        .args(["-c:v", "libx264", "-preset", "ultrafast"])
+        .arg(path)
+        .status();
+    assert!(status.unwrap().success());
+}
+
+#[tokio::test]
+async fn an_intro_starts_with_its_pictures_not_with_its_music() {
+    if !have_ffmpeg() {
+        return;
+    }
+    let e = env().await;
+    let (a, b) = (e.root.join("a.mkv"), e.root.join("b.mkv"));
+    make_filmed_episode(
+        &a,
+        &[(11, 20), (1, 30), (12, 70)],
+        "x=0:y=0:w=60:h=90",
+        26,
+        50,
+    );
+    make_filmed_episode(
+        &b,
+        &[(21, 10), (1, 30), (22, 70)],
+        "x=0:y=60:w=160:h=30",
+        16,
+        40,
+    );
+    let jid = id(8);
+    let paths = [&a, &b].map(|p| p.display().to_string());
+    let (status, _) = e
+        .api(
+            "POST",
+            "/v1/jobs",
+            Some(json!({ "job_id": jid, "type": "intro", "priority": "interactive", "paths": paths })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut status = Value::Null;
+    for _ in 0..600 {
+        let (_, v) = e.api("GET", &format!("/v1/jobs/{jid}"), None).await;
+        if v["state"] == "done" || v["state"] == "failed" {
+            status = v;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(status["state"], "done", "{status}");
+    for (i, (from, to)) in [(26.0, 50.0), (16.0, 40.0)].into_iter().enumerate() {
+        let intro = &status["result"][i]["intro"];
+        let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() <= 1.5;
+        assert!(near(&intro[0], from) && near(&intro[1], to), "{status}");
+    }
+}
+
 #[tokio::test]
 async fn analyze_job() {
     if !have_ffmpeg() {
