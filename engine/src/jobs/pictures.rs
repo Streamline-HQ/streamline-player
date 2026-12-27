@@ -1,7 +1,8 @@
-//! The pictures around an intro's start. A title sequence's music often starts under the scene
-//! before it, so the sound alone places the start too early: the first pictures the episodes share
-//! say where the sequence shows.
+//! The pictures at both ends of an intro. A title sequence's music often starts under the scene
+//! before it and goes on under the next one, so the sound alone finds too long an intro: the first
+//! and the last pictures the episodes share say where the sequence shows.
 
+use std::ops::Range;
 use std::path::Path;
 
 use tokio::process::Command;
@@ -15,13 +16,21 @@ const FPS: f64 = 2.0;
 /// The music led the pictures by 11 s at most in the 62 title sequences measured. Pictures first
 /// alike much later follow an opening that differs, and the sound is closer.
 const MAX_LEAD_SECS: f64 = 12.0;
-/// The sound places the start a few seconds apart from one episode to the next.
+/// How far before the sound's end the last shared pictures are looked for: names on black, which
+/// differ in each episode, can follow them for ten seconds.
+const LOOK_BACK_SECS: f64 = 24.0;
+/// How much too late the sound can end: 6 s at most in the 127 title sequences measured.
+const MAX_LAG_SECS: f64 = 12.0;
+/// The sound places both ends a few seconds apart from one episode to the next.
 const MARGIN_SECS: f64 = 6.0;
 /// Correlation from which two pictures are one, names written over it or not.
 const ALIKE: f32 = 0.85;
 /// Under this spread of its pixels, a picture is black or a plain colour, alike in any episode. A
 /// logo coming out of the dark or a line drawing on white is barely over it.
 const MIN_CONTRAST: f32 = 3.0;
+/// A picture is names on black when this share of it is darker than this.
+const DARK_SHARE: f32 = 0.9;
+const DARK_LUMA: u8 = 30;
 /// Shared pictures are a sequence when so many out of a window's hold.
 const STEADY_WINDOW: usize = 4;
 const STEADY: usize = 3;
@@ -31,13 +40,26 @@ const STEADY: usize = 3;
 pub struct Pictures {
     start: f64,
     shown: Vec<Option<[f32; PICTURE_BYTES]>>,
+    /// Which ones are black but for a few names.
+    dark: Vec<bool>,
 }
 
 impl Pictures {
     /// The pictures that can tell where an intro starts, given where its sound does.
-    pub async fn around(ffmpeg: &Path, input: &Path, intro: f64) -> Result<Self, JobError> {
-        let start = (intro - MARGIN_SECS).max(0.0);
-        let length = intro + MAX_LEAD_SECS + MARGIN_SECS + STEADY_WINDOW as f64 / FPS - start;
+    pub async fn around_start(ffmpeg: &Path, input: &Path, at: f64) -> Result<Self, JobError> {
+        let window = STEADY_WINDOW as f64 / FPS;
+        let until = at + MAX_LEAD_SECS + MARGIN_SECS + window;
+        Self::read(ffmpeg, input, at - MARGIN_SECS, until).await
+    }
+
+    /// The pictures that can tell where an intro ends, given where its sound does.
+    pub async fn around_end(ffmpeg: &Path, input: &Path, at: f64) -> Result<Self, JobError> {
+        Self::read(ffmpeg, input, at - LOOK_BACK_SECS, at + MARGIN_SECS).await
+    }
+
+    async fn read(ffmpeg: &Path, input: &Path, from: f64, until: f64) -> Result<Self, JobError> {
+        let start = from.max(0.0);
+        let length = until - start;
         let mut cmd = Command::new(ffmpeg);
         cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-ss"])
             .arg(start.to_string())
@@ -54,11 +76,30 @@ impl Pictures {
     }
 
     fn new(start: f64, gray: &[u8]) -> Self {
-        let shown = gray.as_chunks::<PICTURE_BYTES>().0.iter().map(centred);
+        let pictures = gray.as_chunks::<PICTURE_BYTES>().0;
         Self {
             start,
-            shown: shown.collect(),
+            shown: pictures.iter().map(centred).collect(),
+            dark: pictures.iter().map(is_dark).collect(),
         }
+    }
+
+    fn time(&self, i: usize) -> f64 {
+        self.start + i as f64 / FPS
+    }
+
+    fn index(&self, at: f64) -> usize {
+        ((at - self.start) * FPS).round() as usize
+    }
+
+    /// Which of these pictures `other` shows too, given how much later they come here.
+    fn alike(&self, among: Range<usize>, other: &Self, later: f64) -> Vec<bool> {
+        among
+            .map(|i| {
+                let picture = self.shown.get(i).and_then(Option::as_ref);
+                other.shows(picture, self.time(i) - later)
+            })
+            .collect()
     }
 
     /// Whether the picture at `at` is one shown there in `self`, give or take one picture.
@@ -81,34 +122,62 @@ fn centred(gray: &[u8; PICTURE_BYTES]) -> Option<[f32; PICTURE_BYTES]> {
     (spread >= MIN_CONTRAST).then(|| out.map(|p| p / spread))
 }
 
+fn is_dark(gray: &[u8; PICTURE_BYTES]) -> bool {
+    let dark = gray.iter().filter(|&&p| p < DARK_LUMA).count();
+    dark as f32 >= DARK_SHARE * PICTURE_BYTES as f32
+}
+
+fn is_steady(window: &[bool]) -> bool {
+    window.iter().filter(|alike| **alike).count() >= STEADY
+}
+
 /// Where the intro starting at `start` in `own` shows: at the first pictures `own` shares with one
 /// of the `others`, each given with how much later its pictures come in `own`. The picture only
 /// ever moves the start later, and `start` stays when none is shared soon enough.
 pub fn shown_from(start: f64, own: &Pictures, others: &[(f64, &Pictures)]) -> f64 {
-    let first = ((start - own.start) * FPS).round() as usize;
-    let time = |i: usize| own.start + i as f64 / FPS;
+    let first = own.index(start);
     others
         .iter()
         .filter_map(|(later, other)| {
-            let alike: Vec<bool> = (own.shown.iter().enumerate().skip(first))
-                .map(|(i, picture)| other.shows(picture.as_ref(), time(i) - later))
-                .collect();
-            alike
+            own.alike(first..own.shown.len(), other, *later)
                 .windows(STEADY_WINDOW)
-                .position(|w| w[0] && w.iter().filter(|a| **a).count() >= STEADY)
+                .position(|w| w[0] && is_steady(w))
         })
         .min()
-        .map(|at| time(first + at))
+        .map(|at| own.time(first + at))
         .filter(|at| *at <= start + MAX_LEAD_SECS)
         .map_or(start, |at| at.max(start))
+}
+
+/// Until when the intro ending at `end` in `own` shows: the last pictures `own` shares with one of
+/// the `others`, and the names on black after them. The picture only ever moves the end earlier,
+/// and `end` stays when none is shared close enough.
+pub fn shown_until(end: f64, own: &Pictures, others: &[(f64, &Pictures)]) -> f64 {
+    let last = own.index(end).min(own.shown.len());
+    others
+        .iter()
+        .filter_map(|(later, other)| {
+            own.alike(0..last, other, *later)
+                .windows(STEADY_WINDOW)
+                .rposition(|w| w[STEADY_WINDOW - 1] && is_steady(w))
+        })
+        .max()
+        .map(|at| at + STEADY_WINDOW)
+        .map(|after| after + own.dark[after..].iter().take_while(|dark| **dark).count())
+        .map(|after| own.time(after))
+        .filter(|at| *at >= end - MAX_LAG_SECS)
+        .map_or(end, |at| at.min(end))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A different picture for every seed.
+    /// A different picture for every seed, and black for 0.
     fn picture(seed: u32) -> [u8; PICTURE_BYTES] {
+        if seed == BLACK {
+            return [4; PICTURE_BYTES];
+        }
         std::array::from_fn(|i| {
             ((i as u32 / 40 + 1).wrapping_mul(seed.wrapping_mul(2_654_435_761) | 1) >> 24) as u8
         })
@@ -177,6 +246,64 @@ mod tests {
         let a = pictures(94.0, &after(10, 3));
         let b = pictures(44.0, &after(11, 3));
         assert_eq!(shown_from(100.0, &a, &[(50.0, &b)]), 100.0);
+    }
+
+    const BLACK: u32 = 0;
+
+    /// The titles for 14 s, then what comes after them.
+    fn until(start: f64, then: &[(u32, usize)]) -> Pictures {
+        let titles = [(1, 4), (2, 4), (3, 6)];
+        pictures(start, &[&titles, then].concat())
+    }
+
+    #[test]
+    fn the_end_moves_to_the_last_shared_picture() {
+        let a = until(100.0, &[(10, 16)]);
+        let b = until(40.0, &[(11, 16)]);
+        assert_eq!(shown_until(120.0, &a, &[(60.0, &b)]), 114.0);
+        let same_until_108 = pictures(40.0, &[(1, 4), (2, 4), (12, 22)]);
+        for others in [[&same_until_108, &b], [&b, &same_until_108]] {
+            assert_eq!(shown_until(120.0, &a, &others.map(|o| (60.0, o))), 114.0);
+        }
+    }
+
+    #[test]
+    fn names_on_black_after_the_shared_pictures_are_titles_too() {
+        let a = until(100.0, &[(BLACK, 4), (10, 12)]);
+        let b = until(40.0, &[(11, 16)]);
+        assert_eq!(shown_until(120.0, &a, &[(60.0, &b)]), 118.0);
+        assert_eq!(shown_until(116.0, &a, &[(60.0, &b)]), 116.0);
+    }
+
+    #[test]
+    fn the_end_never_moves_later() {
+        let a = until(100.0, &[(10, 16)]);
+        let b = until(40.0, &[(11, 16)]);
+        assert_eq!(shown_until(112.3, &a, &[(60.0, &b)]), 112.3);
+    }
+
+    #[test]
+    fn pictures_shared_after_the_end_are_not_titles() {
+        let a = until(100.0, &[(10, 8), (4, 8)]);
+        let b = until(40.0, &[(11, 8), (4, 8)]);
+        assert_eq!(shown_until(120.0, &a, &[(60.0, &b)]), 114.0);
+    }
+
+    #[test]
+    fn an_end_with_no_shared_picture_near_stays() {
+        let a = until(100.0, &[(10, 16)]);
+        let b = pictures(40.0, &[(11, 30)]);
+        assert_eq!(shown_until(120.0, &a, &[(60.0, &b)]), 120.0);
+        assert_eq!(shown_until(120.0, &a, &[]), 120.0);
+        let b = until(40.0, &[(11, 16)]);
+        assert_eq!(shown_until(126.5, &a, &[(60.0, &b)]), 126.5);
+    }
+
+    #[test]
+    fn a_lone_alike_picture_in_the_scene_is_not_titles() {
+        let a = until(100.0, &[(10, 3), (4, 1), (10, 12)]);
+        let b = until(40.0, &[(11, 3), (4, 1), (11, 12)]);
+        assert_eq!(shown_until(120.0, &a, &[(60.0, &b)]), 114.0);
     }
 
     #[test]

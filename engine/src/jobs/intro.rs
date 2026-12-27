@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde::Serialize;
 use tokio::process::Command;
 
-use super::pictures::{Pictures, shown_from};
+use super::pictures::{Pictures, shown_from, shown_until};
 use super::{JobError, output};
 use crate::analysis::{Analysis, Chapter};
 use crate::config::Config;
@@ -384,8 +384,10 @@ fn shared_at(window: &[(f64, Option<Vec<u32>>)]) -> Vec<Option<Segment>> {
         .collect()
 }
 
-/// Moves the start of each wanted segment to where the title sequence shows. An episode whose
-/// pictures can't be read keeps the start its sound gives.
+type Shown = fn(f64, &Pictures, &[(f64, &Pictures)]) -> f64;
+
+/// Narrows each wanted segment to where the title sequence shows. An episode whose pictures can't
+/// be read keeps the ends its sound gives.
 async fn show_from_pictures(
     cfg: &Config,
     inputs: &[Option<(std::path::PathBuf, f64)>],
@@ -399,29 +401,41 @@ async fn show_from_pictures(
             read[*with] = true;
         }
     }
-    let mut pictures: Vec<Option<Pictures>> = Vec::with_capacity(heads.len());
+    let ffmpeg = cfg.ffmpeg();
+    let mut starts: Vec<Option<Pictures>> = Vec::with_capacity(heads.len());
+    let mut ends: Vec<Option<Pictures>> = Vec::with_capacity(heads.len());
     for ((input, head), read) in inputs.iter().zip(heads.iter()).zip(read) {
         let (Some((path, _)), Some(head), true) = (input, head, read) else {
-            pictures.push(None);
+            starts.push(None);
+            ends.push(None);
             continue;
         };
-        pictures.push(
-            Pictures::around(&cfg.ffmpeg(), path, head.span[0])
-                .await
-                .inspect_err(|e| {
-                    tracing::warn!(path = %path.display(), error = %e, "cannot read an intro's pictures");
-                })
-                .ok(),
-        );
+        let warn = |e: &JobError| {
+            tracing::warn!(path = %path.display(), error = %e, "cannot read an intro's pictures");
+        };
+        let [start, end] = head.span;
+        let start = Pictures::around_start(&ffmpeg, path, start).await;
+        let end = Pictures::around_end(&ffmpeg, path, end).await;
+        starts.push(start.inspect_err(warn).ok());
+        ends.push(end.inspect_err(warn).ok());
     }
     for (i, head) in heads.iter_mut().enumerate() {
-        let (Some(head), Some(own)) = (head, &pictures[i]) else {
-            continue;
-        };
-        let others: Vec<(f64, &Pictures)> = (head.with.iter())
-            .filter_map(|(with, later)| Some((*later, pictures[*with].as_ref()?)))
-            .collect();
-        head.span[0] = shown_from(head.span[0], own, &others);
+        let Some(head) = head else { continue };
+        let [start, end] = head.span;
+        let shown = [
+            (start, &starts, shown_from as Shown),
+            (end, &ends, shown_until),
+        ]
+        .map(|(at, pictures, shown)| {
+            let Some(own) = &pictures[i] else { return at };
+            let others: Vec<(f64, &Pictures)> = (head.with.iter())
+                .filter_map(|(with, later)| Some((*later, pictures[*with].as_ref()?)))
+                .collect();
+            shown(at, own, &others)
+        });
+        if shown[0] < shown[1] {
+            head.span = shown;
+        }
     }
 }
 

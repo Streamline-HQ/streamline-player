@@ -1331,7 +1331,7 @@ fn make_filmed_episode(path: &Path, segments: &[(u32, u32)], scene: &str, titles
 }
 
 #[tokio::test]
-async fn an_intro_starts_with_its_pictures_not_with_its_music() {
+async fn an_intro_shows_with_its_pictures_not_with_its_music() {
     if !have_ffmpeg() {
         return;
     }
@@ -1342,14 +1342,14 @@ async fn an_intro_starts_with_its_pictures_not_with_its_music() {
         &[(11, 20), (1, 30), (12, 70)],
         "x=0:y=0:w=60:h=90",
         26,
-        50,
+        46,
     );
     make_filmed_episode(
         &b,
         &[(21, 10), (1, 30), (22, 70)],
         "x=0:y=60:w=160:h=30",
         16,
-        40,
+        36,
     );
     let jid = id(8);
     let paths = [&a, &b].map(|p| p.display().to_string());
@@ -1371,7 +1371,7 @@ async fn an_intro_starts_with_its_pictures_not_with_its_music() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     assert_eq!(status["state"], "done", "{status}");
-    for (i, (from, to)) in [(26.0, 50.0), (16.0, 40.0)].into_iter().enumerate() {
+    for (i, (from, to)) in [(26.0, 46.0), (16.0, 36.0)].into_iter().enumerate() {
         let intro = &status["result"][i]["intro"];
         let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() <= 1.5;
         assert!(near(&intro[0], from) && near(&intro[1], to), "{status}");
