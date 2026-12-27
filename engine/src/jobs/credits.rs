@@ -17,7 +17,7 @@ use crate::analysis::{Analysis, SubtitleStream};
 use crate::config::Config;
 
 /// Raised whenever a change can move a segment, so Streamline asks every file again.
-pub const CREDITS_VERSION: u32 = 2;
+pub const CREDITS_VERSION: u32 = 3;
 
 const TAIL_SHARE: f64 = 0.25;
 const MAX_WINDOW_SECS: f64 = 1200.0;
@@ -63,6 +63,19 @@ const MERGE_GAP_SECS: usize = 8;
 const SCENE_MIN_LINES: usize = 3;
 /// Lines further apart than this are not the same scene.
 const SCENE_GAP_SECS: f64 = 30.0;
+/// The film playing small over the names is a scene too, silent or not, for at least this long:
+/// logos coming one after the other last six seconds.
+const FRAMED_MIN_SECS: usize = 7;
+const FRAMED_GAP_SECS: usize = 3;
+/// How much of that time the picture is found in, and has names under it.
+const FRAMED_SHARE: f64 = 0.75;
+const NAMED_SHARE: f64 = 0.5;
+/// The median change of a scene's picture in a second: 2 at least in Kaamelott's quietest one, 0.2
+/// at most for a photo.
+const MIN_MOVED: f32 = 1.0;
+/// Set by the comparison of a season: an ending every episode has is no scene of one of them,
+/// whatever it shows.
+const SHARED_SOURCE: &str = "fingerprint";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Candidate {
@@ -82,7 +95,8 @@ pub struct Credits {
     pub version: u32,
     pub path: String,
     pub credits: Vec<Found>,
-    /// Where people speak while the names go by: scenes to watch, inside the spans of `credits`.
+    /// Where people speak or the film plays small while the names go by: scenes to watch, inside the
+    /// spans of `credits`.
     pub scenes: Vec<[f64; 2]>,
 }
 
@@ -102,6 +116,18 @@ pub struct Second {
     pub dialogue: f32,
     /// Inside a span the caller gave as a hint.
     pub hinted: f32,
+    /// The film's picture made small, black around it.
+    #[serde(default)]
+    pub framed: Option<Framed>,
+}
+
+/// The film's picture made small to leave the names room under it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Framed {
+    /// Names show under it.
+    pub named: bool,
+    /// How much its luma changed in a second, 0..255: a logo or a photo stays the same.
+    pub moved: f32,
 }
 
 impl Second {
@@ -159,16 +185,16 @@ pub async fn run(
     Ok(Credits {
         version: CREDITS_VERSION,
         path: path.to_owned(),
-        scenes: scenes(&credits, &tail.lines),
+        scenes: scenes(&credits, &tail),
         credits,
     })
 }
 
-fn scenes(credits: &[Found], lines: &[(f64, f64)]) -> Vec<[f64; 2]> {
-    let mut out = Vec::new();
+fn scenes(credits: &[Found], tail: &Tail) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = Vec::new();
     for c in credits {
         let mut runs: Vec<([f64; 2], usize)> = Vec::new();
-        for &(start, end) in lines {
+        for &(start, end) in &tail.lines {
             if start < c.span[0] || start >= c.span[1] {
                 continue;
             }
@@ -182,13 +208,55 @@ fn scenes(credits: &[Found], lines: &[(f64, f64)]) -> Vec<[f64; 2]> {
                 _ => runs.push(([start, end], 1)),
             }
         }
-        out.extend(
-            (runs.into_iter())
-                .filter(|(_, count)| *count >= SCENE_MIN_LINES)
-                .map(|(run, _)| run),
-        );
+        let spoken = (runs.into_iter())
+            .filter(|(_, count)| *count >= SCENE_MIN_LINES)
+            .map(|(run, _)| run);
+        let mut found: Vec<[f64; 2]> = spoken.chain(framed_runs(c, tail)).collect();
+        found.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        for [start, end] in found {
+            match out.last_mut() {
+                Some([_, last]) if start <= *last => *last = last.max(end),
+                _ => out.push([start, end]),
+            }
+        }
     }
     out
+}
+
+/// Where the film plays small over the names of `credits`.
+fn framed_runs(credits: &Found, tail: &Tail) -> Vec<[f64; 2]> {
+    if credits.source == SHARED_SOURCE {
+        return Vec::new();
+    }
+    let at = |i: usize| tail.start + i as f64;
+    let mut runs: Vec<(usize, usize, Vec<Framed>)> = Vec::new();
+    for (i, second) in tail.seconds.iter().enumerate() {
+        let Some(framed) = second.framed else {
+            continue;
+        };
+        if at(i) < credits.span[0] || at(i) >= credits.span[1] {
+            continue;
+        }
+        match runs.last_mut() {
+            Some((_, end, seen)) if i - *end < FRAMED_GAP_SECS => {
+                *end = i + 1;
+                seen.push(framed);
+            }
+            _ => runs.push((i, i + 1, vec![framed])),
+        }
+    }
+    runs.into_iter()
+        .filter_map(|(start, end, seen)| {
+            let mut moved: Vec<f32> = seen.iter().map(|f| f.moved).collect();
+            moved.sort_by(f32::total_cmp);
+            let named = seen.iter().filter(|f| f.named).count() as f64;
+            (end - start >= FRAMED_MIN_SECS
+                && seen.len() as f64 >= FRAMED_SHARE * (end - start) as f64
+                && named >= NAMED_SHARE * seen.len() as f64
+                && moved[moved.len() / 2] >= MIN_MOVED)
+                .then(|| [at(start), at(end).min(credits.span[1])])
+        })
+        .collect()
 }
 
 /// The caller's candidates, and the credits a chapter is named after.
@@ -451,11 +519,102 @@ const GRID: usize = 8;
 const GRID_W: usize = FRAME_W / GRID;
 const GRID_H: usize = FRAME_H / GRID;
 
-/// Reads the frames in turn, and remembers where the last text was.
+fn luma([b, g, r]: [u8; 3]) -> u32 {
+    (u32::from(b) * 29 + u32::from(g) * 150 + u32::from(r) * 77) / 256
+}
+
+/// Where a frame shows the film made small, given the mean luma of its cells a second before. The
+/// largest patch of filled cells is the picture or, when it is dark, a part of it: its box grows up
+/// and to the sides until all is black around, and a picture that goes on to the frame's edges is
+/// not a small one. The names come under it.
+fn framed(bgr: &[u8; FRAME_BYTES], before: &mut Vec<f32>) -> Option<Framed> {
+    const FILLED: usize = GRID * GRID * 3 / 4;
+    const LIT: usize = 2;
+    const MIN_PATCH: usize = GRID_W * GRID_H * 3 / 100;
+    const MIN_SIZE: usize = GRID_W * GRID_H * 8 / 100;
+    const MAX_SIZE: usize = GRID_W * GRID_H * 60 / 100;
+    const SIDE_MARGIN: usize = 2;
+    const ROOM_FOR_NAMES: usize = 4;
+    const MIN_NAMED: usize = 4;
+
+    let mut lit = [0usize; GRID_W * GRID_H];
+    let mut means = vec![0f32; GRID_W * GRID_H];
+    for (i, pixel) in bgr.as_chunks::<3>().0.iter().enumerate() {
+        let cell = i / FRAME_W / GRID * GRID_W + i % FRAME_W / GRID;
+        let luma = luma(*pixel);
+        lit[cell] += usize::from(luma >= BLACK_LUMA);
+        means[cell] += luma as f32 / (GRID * GRID) as f32;
+    }
+    let before = std::mem::replace(before, means.clone());
+
+    let (size, top, bottom) = largest_patch(lit.map(|n| n >= FILLED))?;
+    if size < MIN_PATCH {
+        return None;
+    }
+    let is_lit = |x: usize, y: usize| lit[y * GRID_W + x] >= LIT;
+    let mut top = top;
+    let (mut left, mut right) = (0, 0);
+    // Twice: what shows above can reach further to the sides.
+    for _ in 0..2 {
+        let column = |x: &usize| (top..bottom).any(|y| is_lit(*x, y));
+        left = (0..GRID_W).find(column)?;
+        right = (0..GRID_W).rfind(column)? + 1;
+        top = (0..bottom).find(|&y| (left..right).any(|x| is_lit(x, y)))?;
+    }
+    let size = (right - left) * (bottom - top);
+    if left < SIDE_MARGIN
+        || right > GRID_W - SIDE_MARGIN
+        || top == 0
+        || bottom > GRID_H - ROOM_FOR_NAMES
+        || !(MIN_SIZE..=MAX_SIZE).contains(&size)
+    {
+        return None;
+    }
+    let names = (bottom + 1..GRID_H)
+        .flat_map(|y| (0..GRID_W).map(move |x| (x, y)))
+        .filter(|&(x, y)| is_lit(x, y))
+        .count();
+    let moved: f32 = (top..bottom)
+        .flat_map(|y| y * GRID_W + left..y * GRID_W + right)
+        .filter_map(|i| Some((means[i] - before.get(i)?).abs()))
+        .sum();
+    Some(Framed {
+        named: names >= MIN_NAMED,
+        moved: moved / size as f32,
+    })
+}
+
+/// The size of the largest patch of touching cells, and the rows it goes from and to.
+fn largest_patch(mut cells: [bool; GRID_W * GRID_H]) -> Option<(usize, usize, usize)> {
+    let mut best: Option<(usize, usize, usize)> = None;
+    let mut todo = Vec::new();
+    for at in 0..cells.len() {
+        let (mut size, mut top, mut bottom) = (0, GRID_H, 0);
+        todo.push(at);
+        while let Some(i) = todo.pop() {
+            if !std::mem::take(&mut cells[i]) {
+                continue;
+            }
+            let (x, y) = (i % GRID_W, i / GRID_W);
+            (size, top, bottom) = (size + 1, top.min(y), bottom.max(y + 1));
+            todo.extend((x > 0).then(|| i - 1));
+            todo.extend((x + 1 < GRID_W).then_some(i + 1));
+            todo.extend((y > 0).then(|| i - GRID_W));
+            todo.extend((y + 1 < GRID_H).then_some(i + GRID_W));
+        }
+        if size > best.map_or(0, |(size, ..)| size) {
+            best = Some((size, top, bottom));
+        }
+    }
+    best
+}
+
+/// Reads the frames in turn, and remembers where the last text was and the last frame's cells.
 #[derive(Default)]
 struct Cards {
     last: Vec<bool>,
     since: usize,
+    cells: Vec<f32>,
 }
 
 impl Cards {
@@ -478,9 +637,7 @@ impl Cards {
         let lines = text_lines(found);
 
         let dark = (bgr.as_chunks::<3>().0.iter())
-            .filter(|[b, g, r]| {
-                (u32::from(*b) * 29 + u32::from(*g) * 150 + u32::from(*r) * 77) / 256 < BLACK_LUMA
-            })
+            .filter(|pixel| luma(**pixel) < BLACK_LUMA)
             .count();
         let area: usize = lines.iter().map(|l| l.pixels).sum();
         Ok(Second {
@@ -488,6 +645,7 @@ impl Cards {
             lines: ((1.0 + lines.len() as f32).ln() / 21f32.ln()).min(1.0),
             area: (area as f32 / (FRAME_W * FRAME_H) as f32 * 10.0).min(1.0),
             card: f32::from(self.is_new(&lines)),
+            framed: framed(bgr, &mut self.cells),
             ..Second::default()
         })
     }
@@ -861,23 +1019,141 @@ mod tests {
             (212.9, 214.9),
             (219.5, 220.5),
         ];
-        assert_eq!(scenes(&credits, &lines), [[199.1, 220.5]]);
-        assert!(scenes(&[], &lines).is_empty());
+        assert_eq!(scenes(&credits, &spoken(&lines)), [[199.1, 220.5]]);
+        assert!(scenes(&[], &spoken(&lines)).is_empty());
     }
 
     #[test]
     fn the_credits_of_the_subtitles_are_not_a_scene() {
         let credits = [credits_at(100.0, 400.0)];
-        assert!(scenes(&credits, &[(390.0, 392.0), (392.0, 395.0)]).is_empty());
+        assert!(scenes(&credits, &spoken(&[(390.0, 392.0), (392.0, 395.0)])).is_empty());
         let at_once = [
             (390.0, 395.0),
             (390.0, 395.0),
             (391.0, 395.0),
             (391.0, 395.0),
         ];
-        assert!(scenes(&credits, &at_once).is_empty());
+        assert!(scenes(&credits, &spoken(&at_once)).is_empty());
         let apart = [(110.0, 112.0), (200.0, 202.0), (300.0, 302.0)];
-        assert!(scenes(&credits, &apart).is_empty());
+        assert!(scenes(&credits, &spoken(&apart)).is_empty());
+    }
+
+    fn spoken(lines: &[(f64, f64)]) -> Tail {
+        Tail {
+            lines: lines.to_vec(),
+            ..tail(Vec::new())
+        }
+    }
+
+    const SMALL: Second = Second {
+        framed: Some(Framed {
+            named: true,
+            moved: 5.0,
+        }),
+        ..NOTHING
+    };
+    const NOTHING: Second = Second {
+        black: 1.0,
+        lines: 0.0,
+        area: 0.0,
+        lines_near: 0.0,
+        area_near: 0.0,
+        card: 0.0,
+        dialogue: 0.0,
+        hinted: 0.0,
+        framed: None,
+    };
+
+    #[test]
+    fn the_film_playing_small_over_the_names_is_a_scene_even_silent() {
+        let blink = [vec![SMALL; 6], vec![NOTHING; 2]].concat();
+        let t = tail([vec![SMALL; 10], blink, vec![SMALL; 12], vec![NOTHING; 10]].concat());
+        let credits = [credits_at(1005.0, 1040.0)];
+        assert_eq!(scenes(&credits, &t), [[1005.0, 1030.0]]);
+    }
+
+    #[test]
+    fn a_scene_both_seen_and_heard_is_one() {
+        let mut t = tail([vec![SMALL; 20], vec![NOTHING; 20]].concat());
+        t.lines = vec![(1004.0, 1006.0), (1010.0, 1011.0), (1019.0, 1022.5)];
+        let credits = [credits_at(1000.0, 1040.0)];
+        assert_eq!(scenes(&credits, &t), [[1000.0, 1022.5]]);
+    }
+
+    #[test]
+    fn what_is_small_but_no_scene() {
+        let none = |second: Second, secs: usize, source: &str| {
+            let credits = [Found {
+                source: source.into(),
+                ..credits_at(1000.0, 1040.0)
+            }];
+            let t = tail([vec![second; secs], vec![NOTHING; 40 - secs]].concat());
+            scenes(&credits, &t).is_empty()
+        };
+        let small = |named, moved| Second {
+            framed: Some(Framed { named, moved }),
+            ..NOTHING
+        };
+        assert!(!none(SMALL, 20, "signal"));
+        assert!(none(SMALL, 6, "signal"), "a few logos");
+        assert!(none(small(true, 0.2), 20, "signal"), "a photo");
+        assert!(none(small(false, 5.0), 20, "signal"), "no names");
+        assert!(
+            none(SMALL, 20, "fingerprint"),
+            "an ending every episode has"
+        );
+        let flashes = tail([SMALL, NOTHING, NOTHING].repeat(10));
+        assert!(scenes(&[credits_at(1000.0, 1030.0)], &flashes).is_empty());
+    }
+
+    /// Black, with each rectangle of cells filled in this luma.
+    fn frame(cells: &[([usize; 4], u8)]) -> Box<[u8; FRAME_BYTES]> {
+        let mut bgr: Box<[u8; FRAME_BYTES]> =
+            vec![0; FRAME_BYTES].into_boxed_slice().try_into().unwrap();
+        for ([x0, y0, x1, y1], luma) in cells {
+            for y in y0 * GRID..y1 * GRID {
+                bgr[(y * FRAME_W + x0 * GRID) * 3..(y * FRAME_W + x1 * GRID) * 3].fill(*luma);
+            }
+        }
+        bgr
+    }
+
+    #[test]
+    fn a_small_picture_over_names_is_framed() {
+        let names = ([20, 26, 40, 28], 200);
+        let mut before = Vec::new();
+        framed(&frame(&[([6, 2, 54, 21], 80), names]), &mut before);
+        let now = framed(&frame(&[([6, 2, 54, 21], 100), names]), &mut before);
+        assert_eq!(
+            now,
+            Some(Framed {
+                named: true,
+                moved: 20.0
+            })
+        );
+        let alone = framed(&frame(&[([6, 2, 54, 21], 100)]), &mut before);
+        assert_eq!(
+            alone,
+            Some(Framed {
+                named: false,
+                moved: 0.0
+            })
+        );
+    }
+
+    #[test]
+    fn a_picture_with_light_around_it_is_not_framed() {
+        let is = |cells: &[([usize; 4], u8)]| framed(&frame(cells), &mut Vec::new()).is_some();
+        assert!(is(&[([6, 2, 54, 21], 80)]));
+        assert!(!is(&[([0, 0, 60, 36], 80)]), "the whole frame");
+        assert!(!is(&[([0, 4, 60, 32], 80)]), "a wide film");
+        assert!(!is(&[([8, 0, 52, 36], 80)]), "an old square one");
+        assert!(!is(&[([8, 0, 52, 20], 80)]), "against the top");
+        assert!(!is(&[([28, 4, 38, 12], 80)]), "a small logo");
+        assert!(!is(&[([2, 1, 58, 32], 80)]), "nearly the whole frame");
+        let lamp = ([1, 10, 2, 11], 60);
+        assert!(!is(&[([20, 4, 40, 21], 80), lamp]), "a dark room");
+        assert!(!is(&[]));
     }
 
     #[test]
