@@ -17,7 +17,7 @@ RUN apt-get update && \
 # upstream's tags, and nix/tools/dovi-tool.nix builds the flake's on the same one.
 # internal-font in place of the default system-font: the plot command is the
 # only user of a font, and the default links fontconfig.
-ARG DOVI_TOOL_VERSION=2.3.4
+ARG DOVI_TOOL_VERSION=2.3.5
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo install --locked --root /out \
