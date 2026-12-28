@@ -1,5 +1,10 @@
 {
-  "dovi_tool": {},
+  "dovi_tool": {
+    "2.3.5": {
+      "src": "sha256-SSZVIr6WHF5ZNSSOsBGn/bnYsTp0OmdVD0aHR02e2PA=",
+      "cargo": "sha256-iJKSyC6YeQnW7QApk22vO2h+V+8VbmCJaMdeuphs5Dw="
+    }
+  },
   "node": {},
   "pnpm": {
     "12.28.0": {
