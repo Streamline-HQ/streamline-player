@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/streamline-hq/streamline-player/web
-  tag: "" # required
+  tag: "" # required; add @sha256:<digest> to pin the exact image
   pullPolicy: IfNotPresent
 
 # The Streamline the player signs in to and calls, e.g. https://streamline.example.com.

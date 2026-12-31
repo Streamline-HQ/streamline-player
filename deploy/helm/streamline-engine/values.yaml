@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/streamline-hq/streamline-player/engine
-  tag: "" # required
+  tag: "" # required; add @sha256:<digest> to pin the exact image
   pullPolicy: IfNotPresent
 
 # The key Streamline signs its calls and the playback tokens with, at least 16
